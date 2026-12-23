@@ -21,14 +21,17 @@ import { consumeSettingsRequest, useSettingsNav } from './settings-nav';
 
 import {
   commitAppearance,
-  DEFAULT_APPEARANCE,
+  LOOK_VERSION,
   UI_FONTS,
   UI_RADIUS_MAX,
   UI_RADIUS_MIN,
-  appearanceFromSettings,
+  appearanceFromTheme,
+  choiceFromSettings,
+  chosen,
   isUiFontId,
-  normalizeAppearance,
+  resolveAppearance,
   type Appearance,
+  type AppearanceChoice,
 } from '../theme/appearance';
 import {
   applyTheme,
@@ -44,7 +47,8 @@ import {
   pickThemeFile,
 } from '../theme/theme-file';
 import { ACCENT_DEFAULT, ACCENT_PRESETS, GLASS_TINT_DEFAULT } from '../theme/palette';
-import { UI_SCALE_MAX, UI_SCALE_MIN } from '../theme/ui-scale';
+import { UI_SCALE_DEFAULT, UI_SCALE_MAX, UI_SCALE_MIN, currentUiScale } from '../theme/ui-scale';
+import { useMedia } from '../theme/use-media';
 import { useUiStore } from '../state/ui';
 import { forgetWorkspace, setWorkspaceMemory, workspaceMemoryOn } from '../state/workspace-memory';
 import {
@@ -72,6 +76,7 @@ interface CustomTheme {
   overrides: ThemeOverrides;
   /** Escala/tipografía/radio; falta en los temas guardados antes de existir. */
   appearance?: Appearance;
+  look: typeof LOOK_VERSION;
 }
 
 type CustomThemes = Record<string, CustomTheme>;
@@ -80,15 +85,15 @@ function parseCustomThemes(raw: unknown): CustomThemes {
   if (typeof raw !== 'object' || raw === null) return {};
   const out: CustomThemes = {};
   for (const [name, v] of Object.entries(raw as Record<string, unknown>)) {
-    const t = v as Partial<CustomTheme>;
+    const t = v as Partial<Omit<CustomTheme, 'look'>> & { look?: unknown };
     if (t && isThemeId(t.theme)) {
       out[name] = {
         theme: t.theme,
         overrides: t.overrides ?? {},
-        // Los temas guardados antes de existir estilo/animaciones/vidrio no
-        // traen esos campos: se normalizan ya al leerlos para que aplicarlos
-        // no escriba `undefined` en los atributos de <html>.
-        ...(t.appearance ? { appearance: normalizeAppearance(t.appearance) } : null),
+        // Los de la v3 se pasan a la v4 al leerlos, y los que no traían algún
+        // campo quedan completos.
+        ...(t.appearance ? { appearance: appearanceFromTheme(t.appearance, t.look) } : null),
+        look: LOOK_VERSION,
       };
     }
   }
@@ -134,7 +139,10 @@ export function SettingsPanel() {
   const bodyRef = useRef<HTMLDivElement>(null);
   const [theme, setTheme] = useState<ThemeId>('dark');
   const [overrides, setOverrides] = useState<ThemeOverrides>({});
-  const [appearance, setAppearance] = useState<Appearance>(DEFAULT_APPEARANCE);
+  const [choice, setChoice] = useState<AppearanceChoice>({});
+  const appearance = resolveAppearance(choice, currentUiScale());
+  const windowsMotionOff = useMedia('(prefers-reduced-motion: reduce)');
+  const windowsGlassOff = useMedia('(prefers-reduced-transparency: reduce)');
   const [customThemes, setCustomThemes] = useState<CustomThemes>({});
   const [savingName, setSavingName] = useState<string | null>(null);
   const [acrylicOk, setAcrylicOk] = useState(true);
@@ -192,7 +200,7 @@ export function SettingsPanel() {
           glassAlpha: typeof settings['glassAlpha'] === 'number' ? settings['glassAlpha'] : undefined,
           glassTint: typeof settings['glassTint'] === 'string' ? settings['glassTint'] : undefined,
         });
-        setAppearance(appearanceFromSettings(settings));
+        setChoice(choiceFromSettings(settings));
         setCustomThemes(parseCustomThemes(settings['customThemes']));
         setStartupProject(parseStartupSetting(settings[STARTUP_PROJECT_KEY]));
         setStartScreen(parseStartScreenSetting(settings[START_SCREEN_KEY]));
@@ -228,8 +236,10 @@ export function SettingsPanel() {
   };
 
   /** Escala/fuente/radio: se aplican al instante y se guardan al parar. */
-  const commitLook = (next: Appearance) => {
-    setAppearance(next);
+  const commitLook = (look: AppearanceChoice) => {
+    if (!settingsReady) return;
+    const next = chosen(look);
+    setChoice(next);
     commitAppearance(next);
   };
 
@@ -257,7 +267,7 @@ export function SettingsPanel() {
   };
 
   const saveCustom = (name: string) => {
-    const next = { ...customThemes, [name]: { theme, overrides, appearance } };
+    const next: CustomThemes = { ...customThemes, [name]: { theme, overrides, appearance, look: LOOK_VERSION } };
     setCustomThemes(next);
     void window.orbit?.settings.set({ customThemes: next });
     setSavingName(null);
@@ -303,9 +313,9 @@ export function SettingsPanel() {
     commit(file.theme, file.overrides);
     commitLook(file.appearance);
     // Además de aplicarlo, queda en "Mis temas" para poder volver a él.
-    const next = {
+    const next: CustomThemes = {
       ...customThemes,
-      [file.name]: { theme: file.theme, overrides: file.overrides, appearance: file.appearance },
+      [file.name]: { theme: file.theme, overrides: file.overrides, appearance: file.appearance, look: file.look },
     };
     setCustomThemes(next);
     void window.orbit?.settings.set({ customThemes: next });
@@ -581,7 +591,7 @@ export function SettingsPanel() {
         <div className="style-cards" role="group" aria-label={tr('Estilo de la interfaz', 'Interface style')}>
           {(
             [
-              ['soft', tr('Suave (iOS)', 'Soft (iOS)'), tr('Esquinas redondeadas y transiciones cortas', 'Rounded corners and short transitions')],
+              ['soft', tr('Suave (iOS)', 'Soft (iOS)'), tr('Letra Inter, menús de cristal y animaciones', 'Inter type, glass menus and animations')],
               ['classic', tr('Clásico', 'Classic'), tr('El aspecto original de Orbit', 'Orbit’s original look')],
             ] as const
           ).map(([id, label, hint]) => (
@@ -589,7 +599,7 @@ export function SettingsPanel() {
               key={id}
               className={`style-card${appearance.style === id ? ' selected' : ''}`}
               aria-pressed={appearance.style === id}
-              onClick={() => commitLook({ ...appearance, style: id })}
+              onClick={() => commitLook({ ...choice, style: id })}
             >
               <span className="style-card__name">{label}</span>
               <span className="style-card__hint">{hint}</span>
@@ -599,8 +609,8 @@ export function SettingsPanel() {
       </div>
       <p className="set-note">
         {tr(
-          'Suave redondea las esquinas, suaviza las sombras y añade transiciones cortas. Clásico devuelve el aspecto de siempre. Ninguno de los dos cambia la densidad de los editores.',
-          'Soft rounds the corners, softens the shadows and adds short transitions. Classic brings back the usual look. Neither changes the density of the editors.',
+          'Clásico es Orbit como era antes de Suave, con la letra de Windows. Ninguno de los dos cambia cuánto cabe en los editores.',
+          'Classic is Orbit as it was before Soft, with the Windows typeface. Neither changes how much fits in the editors.',
         )}
       </p>
 
@@ -611,14 +621,16 @@ export function SettingsPanel() {
           role="switch"
           aria-label={tr('Animaciones y transiciones', 'Animations and transitions')}
           aria-checked={appearance.motion}
-          onClick={() => commitLook({ ...appearance, motion: !appearance.motion })}
+          onClick={() => commitLook({ ...choice, motion: !appearance.motion })}
         >
           <span className="set-toggle-knob" />
         </button>
         <span className="set-value">
-          {appearance.motion
-            ? tr('Los menús y los cambios de vista se mueven en 150–200 ms', 'Menus and view changes animate over 150–200 ms')
-            : tr('Todo aparece y cambia al instante', 'Everything appears and changes instantly')}
+          {!appearance.motion
+            ? tr('Todo aparece y cambia al instante', 'Everything appears and changes instantly')
+            : windowsMotionOff
+              ? tr('Ahora no se ven: Windows tiene apagados los efectos de animación', 'Not showing now: animation effects are off in Windows')
+              : tr('Menús, ventanas y botones se mueven al abrirse y al tocarlos', 'Menus, windows and buttons move as they open and as you press them')}
         </span>
       </div>
 
@@ -629,23 +641,25 @@ export function SettingsPanel() {
           role="switch"
           aria-label={tr('Menús translúcidos', 'Translucent menus')}
           aria-checked={appearance.glassMenus}
-          onClick={() => commitLook({ ...appearance, glassMenus: !appearance.glassMenus })}
+          onClick={() => commitLook({ ...choice, glassMenus: !appearance.glassMenus })}
         >
           <span className="set-toggle-knob" />
         </button>
         <span className="set-value">
-          {theme === 'acrylic'
+          {appearance.style === 'classic' && theme === 'acrylic'
             ? tr('En acrílico los menús ya son de vidrio', 'With acrylic, menus are already glass')
-            : appearance.glassMenus
-              ? tr('Menús y popups con fondo translúcido y desenfoque', 'Menus and popups with a translucent, blurred background')
-              : tr('Menús y popups con fondo sólido', 'Menus and popups with a solid background')}
+            : !appearance.glassMenus
+              ? tr('Menús y avisos de fondo liso', 'Menus and notices with a solid background')
+              : windowsGlassOff
+                ? tr('Ahora salen lisos: Windows tiene apagados los efectos de transparencia', 'Solid for now: transparency effects are off in Windows')
+                : tr('Menús y avisos de cristal, con lo de detrás desenfocado', 'Glass menus and notices, with what is behind them blurred')}
         </span>
       </div>
 
       <h3 className="set-heading">{tr('Lectura y tamaño', 'Readability and size')}</h3>
       <div className="settings-size-presets" role="group" aria-label={tr('Tamaños de interfaz', 'Interface sizes')}>
         {([{ label: tr('Más espacio', 'More room'), scale: 0.9 }, { label: tr('Equilibrado', 'Balanced'), scale: 1 }, { label: tr('Lectura cómoda', 'Comfortable reading'), scale: 1.15 }] as const).map((preset) => (
-          <button key={preset.scale} className="set-reset" aria-pressed={Math.abs(appearance.scale - preset.scale) < 0.001} onClick={() => commitLook({ ...appearance, scale: preset.scale })}>{preset.label} <span>{formatPercent(preset.scale)}</span></button>
+          <button key={preset.scale} className="set-reset" aria-pressed={Math.abs(appearance.scale - preset.scale) < 0.001} onClick={() => commitLook({ ...choice, scale: preset.scale })}>{preset.label} <span>{formatPercent(preset.scale)}</span></button>
         ))}
       </div>
 
@@ -658,14 +672,14 @@ export function SettingsPanel() {
           max={UI_SCALE_MAX}
           step={0.05}
           value={appearance.scale}
-          onChange={(e) => commitLook({ ...appearance, scale: Number(e.target.value) })}
+          onChange={(e) => commitLook({ ...choice, scale: Number(e.target.value) })}
         />
         <span className="set-value">{formatPercent(appearance.scale)}</span>
         <button
           className="set-reset"
-          disabled={appearance.scale === DEFAULT_APPEARANCE.scale}
+          disabled={appearance.scale === UI_SCALE_DEFAULT}
           title={tr('Volver al 100%', 'Back to 100%')}
-          onClick={() => commitLook({ ...appearance, scale: DEFAULT_APPEARANCE.scale })}
+          onClick={() => commitLook({ ...choice, scale: UI_SCALE_DEFAULT })}
         >
           100%
         </button>
@@ -682,7 +696,7 @@ export function SettingsPanel() {
           value={appearance.font}
           onChange={(e) => {
             const id = e.target.value;
-            if (isUiFontId(id)) commitLook({ ...appearance, font: id });
+            if (isUiFontId(id)) commitLook({ ...choice, font: id });
           }}
         >
           {UI_FONTS.map((f) => (
@@ -691,7 +705,7 @@ export function SettingsPanel() {
             </option>
           ))}
         </select>
-        <span className="set-value">{tr('Fuentes que ya trae el sistema', 'Fonts already on your system')}</span>
+        <span className="set-value">{tr('Inter viene con Orbit; las demás, con Windows', 'Inter comes with Orbit; the others, with Windows')}</span>
       </div>
 
       <div className="set-row">
@@ -703,7 +717,7 @@ export function SettingsPanel() {
           max={UI_RADIUS_MAX}
           step={1}
           value={appearance.radius}
-          onChange={(e) => commitLook({ ...appearance, radius: Number(e.target.value) })}
+          onChange={(e) => commitLook({ ...choice, radius: Number(e.target.value) })}
         />
         <span className="set-value">{appearance.radius} px</span>
         <span className="radius-preview" style={{ borderRadius: `${appearance.radius}px` }} />

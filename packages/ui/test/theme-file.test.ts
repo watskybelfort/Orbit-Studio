@@ -1,11 +1,11 @@
 /**
- * Temas como archivo (`.orbittheme.json`): compatibilidad del bloque
- * `appearance` que estrenó `style`, `motion` y `glassMenus`.
+ * Temas como archivo (`.orbittheme.json`): compatibilidad del bloque `appearance`.
  *
- * La regla es laxa a propósito: un tema viejo sin esos campos sigue siendo
- * válido (se normaliza a los defaults) y uno con basura tampoco se rechaza —
- * es una preferencia de presentación, no un color. Lo que sí se sigue
- * rechazando es lo estructural (marca, versión futura, tema base, colores).
+ * La regla es laxa a propósito: un tema viejo sin algún campo sigue siendo válido (toma
+ * lo de fábrica) y uno con basura tampoco se rechaza — es una preferencia de
+ * presentación, no un color. Uno de la v3, además, trae la letra y los menús nuevos si
+ * los suyos eran los de fábrica de entonces. Lo que sí se sigue rechazando es lo
+ * estructural (marca, versión futura, tema base, colores).
  */
 
 import { describe, expect, it } from 'vitest';
@@ -54,7 +54,7 @@ describe('parseThemeFile y el bloque appearance', () => {
       radius: 10,
       style: 'soft',
       motion: true,
-      glassMenus: false,
+      glassMenus: true,
     });
   });
 
@@ -79,7 +79,7 @@ describe('parseThemeFile y el bloque appearance', () => {
       radius: 16, // clamp de siempre
       style: 'soft',
       motion: true,
-      glassMenus: false,
+      glassMenus: true,
     });
   });
 
@@ -103,6 +103,17 @@ describe('parseThemeFile y el bloque appearance', () => {
       motion: false,
       glassMenus: true,
     });
+  });
+
+  it('uno de la v3 con lo de fábrica de entonces toma lo de fábrica de ahora', () => {
+    const v3 = { scale: 1.1, font: 'system', radius: 8, style: 'soft', motion: true, glassMenus: false };
+    expect(parseOk(JSON.stringify({ ...OLD_THEME, appearance: v3 })).appearance).toEqual({
+      ...DEFAULT_APPEARANCE,
+      scale: 1.1,
+    });
+    // En «Clásico», igual que estaba.
+    const classic = { ...v3, style: 'classic' };
+    expect(parseOk(JSON.stringify({ ...OLD_THEME, appearance: classic })).appearance).toEqual(classic);
   });
 
   it('lo estructural sigue rechazándose (la laxitud es solo de appearance)', () => {
@@ -146,6 +157,11 @@ describe('buildThemeFile y la exportación', () => {
     const text = serializeThemeFile(buildThemeFile('Ida y vuelta', 'light', {}, appearance));
 
     expect(parseOk(text).appearance).toEqual(appearance);
+
+    // La letra de Windows y los menús opacos, elegidos en la v4, no se confunden con
+    // lo de fábrica de la v3.
+    const plain: Appearance = { ...DEFAULT_APPEARANCE, font: 'system', glassMenus: false };
+    expect(parseOk(serializeThemeFile(buildThemeFile('Liso', 'dark', {}, plain))).appearance).toEqual(plain);
   });
 
   it('un tema custom viejo (sin los campos) se exporta ya normalizado', () => {
@@ -159,7 +175,7 @@ describe('buildThemeFile y la exportación', () => {
       radius: 10,
       style: 'soft',
       motion: true,
-      glassMenus: false,
+      glassMenus: true,
     });
   });
 });

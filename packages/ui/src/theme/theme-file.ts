@@ -7,24 +7,23 @@
  * {
  *   "format": "orbit-theme",
  *   "version": 1,
+ *   "look": 4,
  *   "name": "Noche cerrada",
  *   "theme": "acrylic",
  *   "overrides": { "accent": "#5aa9e6", "glassAlpha": 0.55, "glassTint": "#101114" },
  *   "appearance": {
- *     "scale": 1.1, "font": "segoe", "radius": 10,
- *     "style": "soft", "motion": true, "glassMenus": false
+ *     "scale": 1.1, "font": "inter", "radius": 10,
+ *     "style": "soft", "motion": true, "glassMenus": true
  *   }
  * }
  * ```
  *
  * ## Compatibilidad del bloque `appearance`
- * Los tres últimos campos (`style`, `motion`, `glassMenus`) se añadieron
- * después de la v1 del formato. Un `.orbittheme` viejo que no los traiga sigue
- * siendo válido: `normalizeAppearance` los rellena con los defaults (`soft`,
- * `true`, `false`). Un valor inválido (`"style": "neón"`, `"motion": "sí"`)
- * tampoco rechaza el tema entero — es una preferencia de presentación, no un
- * color — y cae al default. El formato sigue en `version: 1` justamente porque
- * estos campos son opcionales y no rompen a los lectores anteriores.
+ * Un `.orbittheme` al que le falte un campo, o que lo traiga inválido
+ * (`"style": "neón"`), sigue valiendo: es una preferencia de presentación, no un
+ * color, y toma lo de fábrica. Sin `look` es de la v3, y lo que traiga igual que lo
+ * de fábrica de entonces se lee como lo de fábrica de ahora (ver `appearance.ts`).
+ * El formato sigue en `version: 1` porque nada de esto rompe a una versión anterior.
  *
  * ## Por qué descarga/`<input type=file>` y no diálogos nativos
  * El puente de Electron (`window.orbit`) solo sabe abrir diálogos con filtros
@@ -35,7 +34,7 @@
  * Chromium) y encima deja el customizador utilizable fuera de la app.
  */
 
-import { normalizeAppearance, type Appearance } from './appearance';
+import { appearanceFromTheme, LOOK_VERSION, normalizeAppearance, type Appearance } from './appearance';
 import { isThemeId, type ThemeId, type ThemeOverrides } from './theme';
 
 export const THEME_FILE_FORMAT = 'orbit-theme';
@@ -46,6 +45,7 @@ export const THEME_FILE_EXT = '.orbittheme.json';
 export interface ThemeFile {
   format: typeof THEME_FILE_FORMAT;
   version: number;
+  look: typeof LOOK_VERSION;
   name: string;
   theme: ThemeId;
   overrides: ThemeOverrides;
@@ -67,6 +67,7 @@ export function buildThemeFile(
   return {
     format: THEME_FILE_FORMAT,
     version: THEME_FILE_VERSION,
+    look: LOOK_VERSION,
     name: name.trim() || 'Tema de Orbit',
     theme,
     overrides,
@@ -157,7 +158,15 @@ export function parseThemeFile(text: string): ThemeFileResult {
     ok: true,
     // La apariencia se normaliza (y se recorta a rango) en vez de rechazarse:
     // un tema con una escala rara sigue siendo un tema válido.
-    file: { format: THEME_FILE_FORMAT, version, name, theme, overrides, appearance: normalizeAppearance(obj['appearance']) },
+    file: {
+      format: THEME_FILE_FORMAT,
+      version,
+      look: LOOK_VERSION,
+      name,
+      theme,
+      overrides,
+      appearance: appearanceFromTheme(obj['appearance'], obj['look']),
+    },
   };
 }
 

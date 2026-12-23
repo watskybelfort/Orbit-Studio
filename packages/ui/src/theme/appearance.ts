@@ -7,28 +7,33 @@
  *   uiScale      0.8 … 1.5   → `zoom` de <html> (ver ui-scale.ts)
  *   uiFont       id de UI_FONTS → token `--font-ui`
  *   uiRadius     0 … 16 px   → token `--radius`
- *   uiStyle      'soft' | 'classic' → atributo data-style (radios y sombras)
+ *   uiStyle      'soft' | 'classic' → atributo data-style
  *   uiMotion     booleano     → atributo data-motion (animaciones/transiciones)
  *   uiGlassMenus booleano     → atributo data-glass-menus (menús translúcidos)
+ *   uiLook       4            → con qué Orbit se guardó lo de arriba
+ *
+ * Se guarda LO QUE CADA UNO ELIGE, y nada más: lo que no ha tocado va a `null` y
+ * vale lo de fábrica de su acabado (`factoryAppearance`). Hasta la v3.24, tocar un
+ * ajuste guardaba los seis, así que mucha gente tiene escrita la letra de Windows y
+ * los menús opacos sin haberlos elegido: `savedChoice` los reconoce y los suelta.
  *
  * Ni una sola regla de color/geometría se escribe fuera de estos tokens: los
  * componentes siguen leyendo `var(--radius)` y `var(--font-ui)` como siempre.
  * Los canvas leen `getComputedStyle(canvas).fontFamily`, así que también
  * heredan la tipografía elegida sin tocar los editores.
  *
- * Los tres ajustes nuevos van por ATRIBUTOS y no por variables porque en CSS
- * no hay forma limpia de condicionar un bloque entero de reglas a una custom
- * property (`@supports` no evalúa valores de runtime): con `data-style` el
- * tema suave es un bloque más de la hoja, y `data-motion` puede apagar las
- * transiciones con una sola regla global.
+ * El estilo, el movimiento y el cristal van por ATRIBUTOS y no por variables
+ * porque en CSS no hay forma limpia de condicionar un bloque entero de reglas a
+ * una custom property (`@supports` no evalúa valores de runtime).
  */
 
+import { tr } from '@orbit/core';
 import { autoUiScale, type WindowSize } from '../shell/compact-layout';
 import { applyUiScale, clampUiScale, currentUiScale, themedWindows, UI_SCALE_DEFAULT } from './ui-scale';
 
-/** Familias tipográficas ofrecidas: lista corta y de fuentes que ya existen
- *  en el sistema (nada que descargar, nada que falle sin conexión). */
-export type UiFontId = 'system' | 'segoe' | 'helvetica' | 'verdana' | 'georgia' | 'mono';
+/** Familias tipográficas ofrecidas: Inter, que viene dentro de la app, y las del
+ *  sistema (nada que descargar, nada que falle sin conexión). */
+export type UiFontId = 'inter' | 'system' | 'segoe' | 'helvetica' | 'verdana' | 'georgia' | 'mono';
 
 export interface UiFont {
   id: UiFontId;
@@ -39,8 +44,13 @@ export interface UiFont {
 
 export const UI_FONTS: readonly UiFont[] = [
   {
+    id: 'inter',
+    label: 'Inter',
+    stack: "'Inter Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif",
+  },
+  {
     id: 'system',
-    label: 'Del sistema',
+    label: tr('Segoe UI Variable (la de Windows)', 'Segoe UI Variable (the Windows one)'),
     stack: "'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif",
   },
   { id: 'segoe', label: 'Segoe UI', stack: "'Segoe UI', Tahoma, Geneva, sans-serif" },
@@ -53,7 +63,7 @@ export const UI_FONTS: readonly UiFont[] = [
   { id: 'georgia', label: 'Georgia', stack: "Georgia, 'Times New Roman', Times, serif" },
   {
     id: 'mono',
-    label: 'Monoespaciada',
+    label: tr('Monoespaciada', 'Monospaced'),
     stack: "'Cascadia Code', Consolas, 'SF Mono', ui-monospace, monospace",
   },
 ];
@@ -62,11 +72,9 @@ export const UI_RADIUS_MIN = 0;
 export const UI_RADIUS_MAX = 16;
 
 /**
- * Carácter de la interfaz. 'soft' es el defecto desde la v3.15: esquinas algo
- * más redondeadas, hover teñido de acento y transiciones cortas. 'classic' es
- * el look anterior a esta perilla, sin un solo píxel de diferencia: en
- * tokens.css el radio grande por defecto vale `var(--radius)`, así que el
- * bloque suave es el único que lo agranda.
+ * Carácter de la interfaz. 'soft' es el de fábrica desde la v3.15 y el que lleva
+ * todo lo nuevo; 'classic' es el aspecto anterior, sin un solo píxel de
+ * diferencia.
  */
 export type UiStyle = 'classic' | 'soft';
 
@@ -80,22 +88,24 @@ export interface Appearance {
   font: UiFontId;
   /** Radio de esquinas en px. */
   radius: number;
-  /** 'soft' = acabado iOS sutil; 'classic' = look original. */
+  /** 'soft' = el de ahora; 'classic' = el original. */
   style: UiStyle;
   /** Animaciones y transiciones. false las apaga de verdad (duración 0). */
   motion: boolean;
-  /** Menús translúcidos con blur también en oscuro/claro (en acrílico ya lo son). */
+  /** Menús, popovers y avisos de cristal. false quita el desenfoque de verdad. */
   glassMenus: boolean;
 }
 
-export const DEFAULT_APPEARANCE: Appearance = {
-  scale: UI_SCALE_DEFAULT,
-  font: 'system',
-  radius: 8,
-  style: 'soft',
-  motion: true,
-  glassMenus: false,
-};
+/** Lo que cada uno ha elegido a mano. Lo que no está, vale lo de fábrica. */
+export type AppearanceChoice = Partial<Appearance>;
+
+/** Lo de fábrica de cada acabado: «Clásico» conserva también su letra y sus menús opacos. */
+export function factoryAppearance(style: UiStyle = 'soft'): Appearance {
+  const soft = style === 'soft';
+  return { scale: UI_SCALE_DEFAULT, font: soft ? 'inter' : 'system', radius: 8, style, motion: true, glassMenus: soft };
+}
+
+export const DEFAULT_APPEARANCE: Appearance = factoryAppearance();
 
 export function isUiFontId(value: unknown): value is UiFontId {
   return UI_FONTS.some((f) => f.id === value);
@@ -111,21 +121,76 @@ export function clampRadius(value: unknown): number {
   return Math.min(UI_RADIUS_MAX, Math.max(UI_RADIUS_MIN, Math.round(n)));
 }
 
-/** Normaliza cualquier cosa (archivo importado, settings viejos) a Appearance. */
-export function normalizeAppearance(raw: unknown): Appearance {
-  if (typeof raw !== 'object' || raw === null) return { ...DEFAULT_APPEARANCE };
+/** Lo que vale de cualquier cosa: un archivo importado, unos ajustes de otra versión. */
+export function parseChoice(raw: unknown): AppearanceChoice {
+  if (typeof raw !== 'object' || raw === null) return {};
   const r = raw as Record<string, unknown>;
+  const out: AppearanceChoice = {};
+  if (r['scale'] !== undefined && r['scale'] !== null) out.scale = clampUiScale(r['scale']);
+  if (isUiFontId(r['font'])) out.font = r['font'];
+  if (r['radius'] !== undefined && r['radius'] !== null) out.radius = clampRadius(r['radius']);
+  if (isUiStyle(r['style'])) out.style = r['style'];
+  // Un booleano persistido como string ("true") NO se acepta: viene de un
+  // archivo editado a mano y adivinar la intención es peor que lo de fábrica.
+  if (typeof r['motion'] === 'boolean') out.motion = r['motion'];
+  if (typeof r['glassMenus'] === 'boolean') out.glassMenus = r['glassMenus'];
+  return out;
+}
+
+/** La apariencia entera: lo elegido, y lo de fábrica en lo demás. `scale`, si no la ha elegido. */
+export function resolveAppearance(choice: AppearanceChoice, scale: number = UI_SCALE_DEFAULT): Appearance {
+  const factory = factoryAppearance(choice.style);
   return {
-    scale: clampUiScale(r['scale'] ?? DEFAULT_APPEARANCE.scale),
-    font: isUiFontId(r['font']) ? r['font'] : DEFAULT_APPEARANCE.font,
-    radius: clampRadius(r['radius'] ?? DEFAULT_APPEARANCE.radius),
-    // Un booleano persistido como string ("true") NO se acepta: viene de un
-    // archivo editado a mano y adivinar la intención es peor que el default.
-    style: isUiStyle(r['style']) ? r['style'] : DEFAULT_APPEARANCE.style,
-    motion: typeof r['motion'] === 'boolean' ? r['motion'] : DEFAULT_APPEARANCE.motion,
-    glassMenus:
-      typeof r['glassMenus'] === 'boolean' ? r['glassMenus'] : DEFAULT_APPEARANCE.glassMenus,
+    scale: choice.scale ?? scale,
+    font: choice.font ?? factory.font,
+    radius: choice.radius ?? factory.radius,
+    style: factory.style,
+    motion: choice.motion ?? factory.motion,
+    glassMenus: choice.glassMenus ?? factory.glassMenus,
   };
+}
+
+/** Normaliza cualquier cosa a una apariencia entera. */
+export function normalizeAppearance(raw: unknown): Appearance {
+  return resolveAppearance(parseChoice(raw));
+}
+
+/** Lo de fábrica de la v3.24, en sus dos acabados. */
+const V3_FACTORY: AppearanceChoice = { font: 'system', radius: 8, style: 'soft', motion: true, glassMenus: false };
+
+/** Quita lo que coincide con lo de fábrica. El tamaño se queda: el 100 % también se elige. */
+function without(choice: AppearanceChoice, factory: AppearanceChoice): AppearanceChoice {
+  return Object.fromEntries(
+    Object.entries(choice).filter(([field, value]) => field === 'scale' || value !== factory[field as keyof Appearance]),
+  );
+}
+
+/**
+ * Lo que hay de elegido en un aspecto: lo que no viene de fábrica con su acabado.
+ * Así, pasar de «Suave» a «Clásico» trae la letra y los menús de «Clásico», y no
+ * los que se estaban viendo.
+ */
+export function chosen(choice: AppearanceChoice): AppearanceChoice {
+  return without(choice, { ...factoryAppearance(choice.style), style: DEFAULT_APPEARANCE.style });
+}
+
+/** Con qué Orbit se guardó un aspecto. Sin esta marca, es de la v3. */
+export const LOOK_VERSION = 4;
+
+/**
+ * Lo elegido en un aspecto guardado. En uno de la v3 no se distingue de lo que se
+ * guardó de rebote, así que lo que vale lo de fábrica de entonces se da por no
+ * elegido y pasa a lo de ahora. Lo demás se respeta, y el tamaño siempre: es el que
+ * se está viendo.
+ */
+function savedChoice(raw: unknown, v3: boolean): AppearanceChoice {
+  const choice = parseChoice(raw);
+  return v3 ? without(choice, V3_FACTORY) : choice;
+}
+
+/** El aspecto de un tema guardado o importado. `look` es su marca, si la trae. */
+export function appearanceFromTheme(raw: unknown, look: unknown): Appearance {
+  return resolveAppearance(savedChoice(raw, look !== LOOK_VERSION));
 }
 
 /** Atributos de <html> que activan las reglas de tokens.css. */
@@ -142,10 +207,11 @@ export interface AppearanceAttributes {
  * faltar el campo en runtime (los tipos no llegan al JSON).
  */
 export function appearanceAttributes(a: Appearance): AppearanceAttributes {
+  const style = isUiStyle(a.style) ? a.style : DEFAULT_APPEARANCE.style;
   return {
-    'data-style': isUiStyle(a.style) ? a.style : DEFAULT_APPEARANCE.style,
+    'data-style': style,
     'data-motion': a.motion === false ? 'off' : 'on',
-    'data-glass-menus': a.glassMenus === true ? 'on' : 'off',
+    'data-glass-menus': (a.glassMenus ?? factoryAppearance(style).glassMenus) ? 'on' : 'off',
   };
 }
 
@@ -211,42 +277,52 @@ function currentScreen(): ScreenSize | null {
   return { width: window.screen.width, height: window.screen.height };
 }
 
+/** La clave de cada ajuste en settings.json. */
+const SETTINGS: Readonly<Record<keyof Appearance, string>> = {
+  scale: 'uiScale',
+  font: 'uiFont',
+  radius: 'uiRadius',
+  style: 'uiStyle',
+  motion: 'uiMotion',
+  glassMenus: 'uiGlassMenus',
+};
+const LOOK_SETTING = 'uiLook';
+const FIELDS = Object.keys(SETTINGS) as (keyof Appearance)[];
+
+/** Lo elegido, de unos settings ya cargados (claves planas). */
+export function choiceFromSettings(settings: Record<string, unknown>): AppearanceChoice {
+  // La v4 no escribe nunca lo de fábrica: un «soft» escrito, aun con la marca, es
+  // que alguien volvió a la v3 y tocó algo.
+  const v3 = settings[LOOK_SETTING] !== LOOK_VERSION || settings[SETTINGS.style] === 'soft';
+  return savedChoice(Object.fromEntries(FIELDS.map((field) => [field, settings[SETTINGS[field]]])), v3);
+}
+
 /**
- * Lee la apariencia de unos settings ya cargados (claves planas). Si el
- * usuario nunca tocó el tamaño de interfaz (`uiScale` ausente), se propone uno
- * según la pantalla —recortado por el tamaño de la ventana, para que una
- * ventana de 1280×720 en un monitor grande no arranque al 115 % (C-18)— y NO
- * se guarda: sigue adaptándose si cambia de monitor o de tamaño de ventana
- * (`followWindowScale`) hasta que lo elija él, y entonces manda lo suyo.
+ * La apariencia de unos settings ya cargados. Si el usuario nunca tocó el tamaño
+ * de interfaz (`uiScale` ausente), se propone uno según la pantalla —recortado
+ * por el tamaño de la ventana, para que una ventana de 1280×720 en un monitor
+ * grande no arranque al 115 % (C-18)— y NO se guarda: sigue adaptándose si cambia
+ * de monitor o de tamaño de ventana (`followWindowScale`) hasta que lo elija él, y
+ * entonces manda lo suyo.
  */
 export function appearanceFromSettings(
   settings: Record<string, unknown>,
   screen: ScreenSize | null = currentScreen(),
   win: WindowSize | null = currentWindowSize(),
 ): Appearance {
-  return normalizeAppearance({
-    // La propuesta de la pantalla, sin agrandar una ventana pequeña (C-18).
-    scale: settings['uiScale'] ?? autoUiScale(suggestedUiScale(screen), win),
-    font: settings['uiFont'],
-    radius: settings['uiRadius'],
-    style: settings['uiStyle'],
-    motion: settings['uiMotion'],
-    glassMenus: settings['uiGlassMenus'],
-  });
+  return resolveAppearance(choiceFromSettings(settings), autoUiScale(suggestedUiScale(screen), win));
 }
 
-/** Persiste la apariencia en settings.json (merge superficial). */
-export async function saveAppearanceToSettings(a: Appearance): Promise<void> {
-  autoScale = false;
+/**
+ * Persiste lo elegido. Van las seis claves, y lo no elegido a `null`: settings.json
+ * se guarda mezclando, y callarse una dejaría lo que hubiera escrito la v3.
+ */
+export async function saveChoiceToSettings(choice: AppearanceChoice): Promise<void> {
   const api = orbit();
   if (!api) return;
   await api.settings.set({
-    uiScale: a.scale,
-    uiFont: a.font,
-    uiRadius: a.radius,
-    uiStyle: a.style,
-    uiMotion: a.motion,
-    uiGlassMenus: a.glassMenus,
+    ...Object.fromEntries(FIELDS.map((field) => [SETTINGS[field], choice[field] ?? null])),
+    [LOOK_SETTING]: LOOK_VERSION,
   });
 }
 
@@ -257,13 +333,13 @@ const SAVE_DEBOUNCE_MS = 300;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Aplica ya y persiste al soltar (para sliders y selectores). */
-export function commitAppearance(a: Appearance): void {
-  autoScale = false;
-  applyAppearance(a);
+export function commitAppearance(choice: AppearanceChoice): void {
+  if (choice.scale !== undefined) autoScale = false;
+  applyAppearance(resolveAppearance(choice, currentUiScale()));
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    void saveAppearanceToSettings(a);
+    void saveChoiceToSettings(choice);
   }, SAVE_DEBOUNCE_MS);
 }
 
@@ -280,8 +356,8 @@ let autoScaleListening = false;
  * sube al 115 %, bajar la ventana a 1280×720 la deja al 100 %. Elegir una
  * escala en Ajustes (que la guarda) apaga esto para siempre.
  */
-export function followWindowScale(settings: Record<string, unknown>, getAppearance: () => Appearance): void {
-  if (typeof window === 'undefined' || settings['uiScale'] !== undefined) return;
+export function followWindowScale(settings: Record<string, unknown>): void {
+  if (typeof window === 'undefined' || (settings['uiScale'] ?? null) !== null) return;
   autoScale = true;
   if (autoScaleListening) return;
   autoScaleListening = true;
@@ -293,7 +369,7 @@ export function followWindowScale(settings: Record<string, unknown>, getAppearan
       if (!autoScale) return;
       const next = autoUiScale(suggestedUiScale(currentScreen()), currentWindowSize());
       if (Math.abs(next - currentUiScale()) < 1e-6) return;
-      applyAppearance({ ...getAppearance(), scale: next });
+      applyUiScale(next);
     }, 150);
   };
   window.addEventListener('resize', follow);

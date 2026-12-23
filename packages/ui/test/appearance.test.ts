@@ -1,27 +1,31 @@
 /**
- * Apariencia: defaults, normalización de basura, los atributos de <html> y el
- * ida y vuelta con settings.json. Sin DOM: `appearanceAttributes` es pura y el
- * guardado se prueba con un `window.orbit` de mentira, igual que el resto del
- * repo.
+ * Apariencia: lo de fábrica, lo elegido, los atributos de <html> y el ida y vuelta
+ * con settings.json. Sin DOM: `appearanceAttributes` es pura y el guardado se prueba
+ * con un `window.orbit` de mentira, igual que el resto del repo.
  *
  * Lo que se protege:
- *  - que el default sea el acabado suave (style/motion/glass) sin tocar los
- *    valores de siempre (escala, fuente, radio);
- *  - que un archivo o unos settings con valores inválidos caigan al default en
+ *  - que quien viene de la v3.24 vea la letra y el cristal nuevos sin perder nada de
+ *    lo que eligió, y que «Clásico» se quede exactamente como estaba;
+ *  - que un archivo o unos settings con valores inválidos caigan a lo de fábrica en
  *    vez de escribir un atributo vacío o un `undefined`;
- *  - que las ocho combinaciones de estilo × movimiento × vidrio produzcan el
- *    mapa exacto que lee tokens.css;
- *  - que elegir `classic` no altere el radio por defecto ni ningún otro campo.
+ *  - que las ocho combinaciones de estilo × movimiento × cristal produzcan el mapa
+ *    exacto que lee el CSS.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   appearanceAttributes,
   appearanceFromSettings,
+  choiceFromSettings,
+  chosen,
   DEFAULT_APPEARANCE,
+  fontStack,
   normalizeAppearance,
-  saveAppearanceToSettings,
+  resolveAppearance,
+  saveChoiceToSettings,
+  UI_FONTS,
   type Appearance,
+  type AppearanceChoice,
 } from '../src/theme/appearance';
 import { readSource } from './read-source';
 
@@ -29,34 +33,36 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('defaults de apariencia', () => {
-  it('el defecto es suave, con animaciones y sin vidrio en los menús', () => {
-    expect(DEFAULT_APPEARANCE).toMatchObject({
-      scale: 1,
-      font: 'system',
-      radius: 8,
-      style: 'soft',
-      motion: true,
-      glassMenus: false,
-    });
+const SOFT: Appearance = { scale: 1, font: 'inter', radius: 8, style: 'soft', motion: true, glassMenus: true };
+const CLASSIC: Appearance = { ...SOFT, font: 'system', style: 'classic', glassMenus: false };
+
+describe('lo de fábrica', () => {
+  it('es suave, con Inter, animaciones y menús de cristal', () => {
+    expect(DEFAULT_APPEARANCE).toEqual(SOFT);
+  });
+
+  it('«Clásico» conserva la letra de Windows y los menús opacos', () => {
+    expect(resolveAppearance({ style: 'classic' })).toEqual(CLASSIC);
+  });
+
+  it('Inter se nombra igual que en su @font-face, y es la misma pila del CSS', () => {
+    const css = readSource('theme/v4.css');
+    expect(css).toContain("font-family: 'Inter Variable';");
+    expect(css).toContain(`--font-ui: ${fontStack('inter')};`);
   });
 });
 
 describe('normalizeAppearance', () => {
-  it('sin datos devuelve los defaults', () => {
-    expect(normalizeAppearance(undefined)).toEqual(DEFAULT_APPEARANCE);
-    expect(normalizeAppearance(null)).toEqual(DEFAULT_APPEARANCE);
-    expect(normalizeAppearance('no soy un objeto')).toEqual(DEFAULT_APPEARANCE);
+  it('sin datos devuelve lo de fábrica', () => {
+    expect(normalizeAppearance(undefined)).toEqual(SOFT);
+    expect(normalizeAppearance(null)).toEqual(SOFT);
+    expect(normalizeAppearance('no soy un objeto')).toEqual(SOFT);
   });
 
-  it('la basura cae al default sin arrastrar el resto', () => {
-    // Un booleano persistido como string NO se adivina: cae al default.
-    expect(
-      normalizeAppearance({ style: 'neón', motion: 'true', glassMenus: 1 }),
-    ).toEqual(DEFAULT_APPEARANCE);
-    expect(normalizeAppearance({ motion: 0, glassMenus: 'sí' })).toEqual({
-      ...DEFAULT_APPEARANCE,
-    });
+  it('la basura cae a lo de fábrica sin arrastrar el resto', () => {
+    // Un booleano persistido como string NO se adivina.
+    expect(normalizeAppearance({ style: 'neón', motion: 'true', glassMenus: 1 })).toEqual(SOFT);
+    expect(normalizeAppearance({ motion: 0, glassMenus: 'sí', font: 'comic' })).toEqual(SOFT);
   });
 
   it('conserva los valores válidos y recorta escala y radio', () => {
@@ -78,14 +84,26 @@ describe('normalizeAppearance', () => {
       glassMenus: true,
     });
   });
+});
 
-  it('elegir clásico no mueve el radio ni ningún otro valor por defecto', () => {
-    const soft = normalizeAppearance({ ...DEFAULT_APPEARANCE });
-    const classic = normalizeAppearance({ ...DEFAULT_APPEARANCE, style: 'classic' });
+describe('lo elegido', () => {
+  it('es lo que no viene de fábrica, y el tamaño', () => {
+    expect(chosen(SOFT)).toEqual({ scale: 1 });
+    expect(chosen(CLASSIC)).toEqual({ scale: 1, style: 'classic' });
+    expect(chosen({ ...SOFT, font: 'system', glassMenus: false, radius: 12 })).toEqual({
+      scale: 1,
+      font: 'system',
+      glassMenus: false,
+      radius: 12,
+    });
+  });
 
-    expect(classic.radius).toBe(soft.radius);
-    // Fuera del estilo, la apariencia es la misma pieza por pieza.
-    expect({ ...classic, style: 'soft' }).toEqual(soft);
+  it('cambiar de acabado trae lo de fábrica del otro y respeta lo elegido', () => {
+    const mine = chosen({ ...SOFT, radius: 12 });
+    expect(resolveAppearance(chosen({ ...mine, style: 'classic' }))).toEqual({ ...CLASSIC, radius: 12 });
+    // Y vuelta.
+    const back = chosen({ ...chosen({ ...mine, style: 'classic' }), style: 'soft' });
+    expect(resolveAppearance(back)).toEqual({ ...SOFT, radius: 12 });
   });
 });
 
@@ -111,7 +129,7 @@ describe('appearanceAttributes', () => {
     expect(new Set(combinations).size).toBe(8);
   });
 
-  it('un valor inválido en runtime cae a suave y no apaga el movimiento', () => {
+  it('un valor inválido en runtime cae a suave y no apaga nada', () => {
     // Un tema custom guardado antes de esta versión puede llegar sin campos:
     // los tipos no existen en el JSON. Nunca debe escribirse un atributo vacío
     // ni tomar `undefined` como si fuera un "no".
@@ -125,8 +143,9 @@ describe('appearanceAttributes', () => {
     expect(appearanceAttributes(crudo)).toEqual({
       'data-style': 'soft',
       'data-motion': 'on',
-      'data-glass-menus': 'off',
+      'data-glass-menus': 'on',
     });
+    expect(appearanceAttributes({ ...crudo, style: 'classic' })['data-glass-menus']).toBe('off');
   });
 
   it('en CSS el radio grande por defecto ES el radio normal (clásico intacto)', () => {
@@ -140,45 +159,91 @@ describe('appearanceAttributes', () => {
   });
 });
 
-describe('settings.json (claves planas)', () => {
-  it('ida y vuelta: guarda las seis claves y las relee igual', async () => {
-    const set = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal('window', { orbit: { settings: { set } } });
+/** Lo que dejaba escrito la v3.24 al tocar cualquier ajuste de Apariencia: los seis. */
+function v3Settings(change: Record<string, unknown> = {}): Record<string, unknown> {
+  return { uiScale: 1, uiFont: 'system', uiRadius: 8, uiStyle: 'soft', uiMotion: true, uiGlassMenus: false, ...change };
+}
 
-    const a: Appearance = {
-      ...DEFAULT_APPEARANCE,
-      scale: 1.25,
-      font: 'georgia',
-      radius: 12,
-      style: 'classic',
-      motion: false,
-      glassMenus: true,
-    };
-
-    await saveAppearanceToSettings(a);
-
-    expect(set).toHaveBeenCalledWith({
-      uiScale: 1.25,
-      uiFont: 'georgia',
-      uiRadius: 12,
-      uiStyle: 'classic',
-      uiMotion: false,
-      uiGlassMenus: true,
-    });
-
-    // Y lo escrito, leído por el mismo camino que usa el arranque, vuelve a la
-    // misma apariencia (sin perder los campos nuevos).
-    expect(appearanceFromSettings(set.mock.calls[0]![0])).toEqual(a);
+describe('quien viene de la v3.24', () => {
+  it('si solo tocó el tamaño, ve la letra y el cristal nuevos con su tamaño', () => {
+    expect(appearanceFromSettings(v3Settings({ uiScale: 1.15 }))).toEqual({ ...SOFT, scale: 1.15 });
+    // El 100 % también se eligió: no vuelve a ser automático.
+    expect(choiceFromSettings(v3Settings())).toEqual({ scale: 1 });
   });
 
-  it('settings viejos o con basura caen a los defaults', () => {
-    expect(appearanceFromSettings({})).toEqual(DEFAULT_APPEARANCE);
-    expect(
-      appearanceFromSettings({
-        uiStyle: 'brutal',
-        uiMotion: 'no',
-        uiGlassMenus: null,
-      }),
-    ).toEqual(DEFAULT_APPEARANCE);
+  it('si no tocó nada, lo mismo', () => {
+    expect(appearanceFromSettings({}, null, null)).toEqual(SOFT);
+  });
+
+  it('conserva todo lo que sí eligió', () => {
+    expect(appearanceFromSettings(v3Settings({ uiFont: 'georgia', uiRadius: 12, uiMotion: false }))).toEqual({
+      ...SOFT,
+      font: 'georgia',
+      radius: 12,
+      motion: false,
+    });
+    expect(appearanceFromSettings(v3Settings({ uiGlassMenus: true })).glassMenus).toBe(true);
+  });
+
+  it('en «Clásico» no cambia nada, haya elegido lo que haya elegido', () => {
+    for (const { id: font } of UI_FONTS.filter((f) => f.id !== 'inter')) {
+      for (const radius of [0, 8, 16]) {
+        for (const motion of [true, false]) {
+          for (const glassMenus of [true, false]) {
+            const before: Appearance = { scale: 1.1, font, radius, style: 'classic', motion, glassMenus };
+            expect(
+              appearanceFromSettings(
+                v3Settings({ uiScale: 1.1, uiFont: font, uiRadius: radius, uiStyle: 'classic', uiMotion: motion, uiGlassMenus: glassMenus }),
+              ),
+            ).toEqual(before);
+          }
+        }
+      }
+    }
+  });
+});
+
+describe('settings.json (claves planas)', () => {
+  async function save(choice: AppearanceChoice): Promise<Record<string, unknown>> {
+    const set = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('window', { orbit: { settings: { set } } });
+    await saveChoiceToSettings(choice);
+    vi.unstubAllGlobals();
+    return set.mock.calls[0]![0] as Record<string, unknown>;
+  }
+
+  it('guarda lo elegido, y lo demás a null con la marca de la v4', async () => {
+    expect(await save({ glassMenus: false })).toEqual({
+      uiScale: null,
+      uiFont: null,
+      uiRadius: null,
+      uiStyle: null,
+      uiMotion: null,
+      uiGlassMenus: false,
+      uiLook: 4,
+    });
+  });
+
+  it('ida y vuelta: lo guardado se relee igual', async () => {
+    const all: Appearance = { scale: 1.25, font: 'georgia', radius: 12, style: 'classic', motion: false, glassMenus: true };
+    expect(appearanceFromSettings(await save(all))).toEqual(all);
+    // La letra de Windows y los menús opacos, elegidos ya en la v4, se quedan.
+    const plain: AppearanceChoice = { font: 'system', glassMenus: false };
+    expect(choiceFromSettings(await save(plain))).toEqual(plain);
+  });
+
+  it('sin tamaño elegido, sigue siendo automático tras tocar otra cosa', async () => {
+    const big = { width: 3440, height: 1440 };
+    const saved = await save({ radius: 12 });
+    expect(appearanceFromSettings(saved, big, big).scale).toBeGreaterThan(1);
+  });
+
+  it('si alguien vuelve a la v3, toca un ajuste y regresa, no se queda sin lo nuevo', async () => {
+    const saved = { ...(await save({ radius: 12 })), ...v3Settings({ uiRadius: 12 }) };
+    expect(appearanceFromSettings(saved)).toEqual({ ...SOFT, radius: 12 });
+  });
+
+  it('settings con basura caen a lo de fábrica', () => {
+    expect(appearanceFromSettings({ uiStyle: 'brutal', uiMotion: 'no', uiGlassMenus: null }, null, null)).toEqual(SOFT);
   });
 });

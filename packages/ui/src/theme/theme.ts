@@ -96,7 +96,7 @@ export async function loadThemeFromSettings(): Promise<ThemeState> {
     // resto de la UI empieza a medir.
     applyAppearance(appearance);
     // Sin escala elegida, la automática sigue al tamaño de la ventana (C-18).
-    followWindowScale(settings, () => appearance);
+    followWindowScale(settings);
     await applyTheme(theme, overrides);
     return { theme, overrides, appearance };
   } catch {
