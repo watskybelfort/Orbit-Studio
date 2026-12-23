@@ -102,7 +102,7 @@
     outline: none;
   }
 
-  .tb-desk > svg {
+  :is(.tb-desk, .desk-grid > .o-card) > svg {
     width: 72px;
     height: 48px;
     border-radius: var(--r-sm);
@@ -110,13 +110,13 @@
     box-shadow: 0 0 0 1px var(--separator);
   }
 
-  .tb-desk rect {
+  :is(.tb-desk, .desk-grid) rect {
     fill: var(--fill-1);
     stroke: var(--text-faint);
     stroke-width: 1px;
   }
 
-  .tb-desk rect:first-of-type {
+  :is(.tb-desk, .desk-grid) rect:first-of-type {
     fill: var(--accent-soft);
     stroke: var(--accent-ink);
   }

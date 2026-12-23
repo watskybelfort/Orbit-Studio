@@ -67,3 +67,82 @@
 .studio-guide__modes strong { color: var(--text); font-weight: 500; }
 .studio-guide__action { margin: 0 8px 12px 48px; }
 .workspace-welcome__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ── En el acabado suave ── */
+@layer modulo {
+  .start-icon,
+  .start-cover {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: calc(var(--r-sm) * var(--ck));
+    corner-shape: var(--corner);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+
+  .start-cover {
+    width: 56px;
+    height: 40px;
+    padding: 5px 4px;
+    background: var(--bg);
+    color: var(--text-dim);
+  }
+
+  .start-cover > svg[preserveAspectRatio] {
+    width: 100%;
+    height: 100%;
+    fill: var(--accent-mark);
+  }
+
+  .o-cell:has(> .start-cover) .o-cell__label {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .start-caret {
+    display: grid;
+    transition: rotate var(--t-press) var(--spring-press);
+  }
+
+  .start-caret[data-open] {
+    rotate: 90deg;
+  }
+
+  .start-templates {
+    border-block: 1px solid var(--separator);
+    background: var(--fill-3);
+  }
+
+  .start-templates > .o-cell {
+    padding-left: 54px;
+  }
+
+  .start-templates > .o-cell + .o-cell::before {
+    left: 54px;
+  }
+
+  .about-value {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: text;
+  }
+
+  .desk-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+    gap: 8px;
+    margin: 24px 0;
+  }
+
+  .desk-grid > .o-card {
+    justify-items: center;
+  }
+}

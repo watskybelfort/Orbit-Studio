@@ -19,6 +19,7 @@ import {
 import { saveVersionSnapshot } from './versions';
 import { localizedDefaultName } from '../i18n/default-names';
 import { create } from 'zustand';
+import { FACES_KEY, parseFaces, projectFace, withFace, type Face } from './recent-faces';
 import { rehydrateSamples } from '../browser/sound-actions';
 import { engine, setActivePattern, store } from './app';
 import { collectWorkletSamples } from './sample-gc';
@@ -168,6 +169,7 @@ function applyOpened(result: { path: string; json: string }): void {
   markClean();
   // Los samples referenciados se resuben al kernel (arranca vacío).
   void rehydrateSamples();
+  void rememberFace(result.path, projectFace(project));
   void refreshRecents();
   notify(tr(`Abierto ${fileName(result.path)}.`, `Opened ${fileName(result.path)}.`), 'success');
 }
@@ -242,6 +244,18 @@ export async function refreshRecents(): Promise<void> {
     useRecentProjects.setState({ list: await api.project.recent() });
   } catch {
     useRecentProjects.setState({ list: [] });
+  }
+}
+
+/** Guarda cómo se ve ese proyecto en Inicio. Si no se puede, sale sin su dibujo. */
+async function rememberFace(path: string, face: Face): Promise<void> {
+  const api = window.orbit;
+  if (!api) return;
+  try {
+    const settings = await api.settings.get();
+    await api.settings.set({ [FACES_KEY]: withFace(parseFaces(settings[FACES_KEY]), path, face) });
+  } catch {
+    // Es un adorno: guardar y abrir no dependen de él.
   }
 }
 
@@ -391,6 +405,7 @@ export async function saveProject(saveAs = false): Promise<void> {
     const savedVersion = store.version;
     const projectId = store.project.id;
     const json = serializeProject(store.project);
+    const face = projectFace(store.project);
     if (!saveQueue || saveSession?.epoch !== epoch) {
       saveSession = { epoch, path: useProjectFile.getState().path };
     }
@@ -404,6 +419,7 @@ export async function saveProject(saveAs = false): Promise<void> {
         );
         if (!path) return; // Cancelar conserva el destino previo de esta sesión.
         session.path = path;
+        void rememberFace(path, face);
         if (epoch === store.historyEpoch) {
           useProjectFile.setState({ path, recovered: false });
           markCleanAt(savedVersion);
