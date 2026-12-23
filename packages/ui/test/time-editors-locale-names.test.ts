@@ -19,7 +19,7 @@ describe('nombres de fábrica en el idioma de la interfaz', () => {
     expect(pl).toContain("import { clipLabel, missingClipLabel } from './clip-label';");
     expect(readSource('editors/playlist/clip-label.ts')).toContain('return name ? localizedDefaultName(name) : tr(');
     expect(pl).toContain('label: localizedDefaultName(project.arrangements[id]?.name ?? id)');
-    expect(pl).toContain('{localizedDefaultName(activePattern.name)}');
+    expect(pl).toContain('label: localizedDefaultName(project.patterns[id]?.name ?? id)');
   });
 
   it('Playlist: renombrar parte del nombre crudo', () => {
