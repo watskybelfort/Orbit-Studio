@@ -288,12 +288,18 @@
 - La opción semáforo Mac la dibuja `packages/ui/src/shell/TitleBar.tsx`; el
   main solo ejecuta minimize/maximize/close.
 - `instalador/`: el instalador de Windows. NSIS (`installer.nsh`, dentro de las
-  plantillas de electron-builder) hace el trabajo y `ventana/` es lo que se ve:
-  una ventana WPF que se compila con el compilador que trae Windows
-  (`tools/instalador/ventana.mjs`) y viaja dentro. Se hablan con eventos de
+  plantillas de electron-builder) descomprime y registra; `ventana/` es lo que se
+  ve y lo que mueve archivos: un programa WPF que se compila con el compilador que
+  trae Windows (`tools/instalador/ventana.mjs`) y viaja dentro. Se hablan con eventos de
   Windows con nombre. Antes de tocar nada la ventana comprueba el SHA-512 del
   paquete y el espacio, y pide a Orbit que se cierre; nadie lo mata. Al quitar,
   `Rutas.cs` valida cada ruta y `Datos.cs` solo borra nombres de sus listas.
+  Actualizar no ejecuta el desinstalador de la versión de antes (`poner.nsh`): la
+  nueva se descomprime en `.orbit-nueva`, se comprueba contra
+  `resources/orbit-archivos.txt` (la lista que escribe
+  `tools/instalador/inventario.mjs` al empaquetar) y `Motor.cs` cambia una por otra
+  archivo a archivo, con vuelta atrás desde el disco si algo falla o se va la luz.
+  Lo que no está en la lista de una versión no se mueve ni se borra.
   Se prueba sin instalar nada: `tools/instalador/ventana.test.ts` y
   `tools/qa/compilar-instalador.mjs`.
 - `src/main/ai/`: IA local (transcripción y stems). `model-catalog.ts` fija
