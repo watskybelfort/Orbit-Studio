@@ -108,7 +108,8 @@ for (const [i, s] of steps.entries()) {
     } else if (s.key) {
       const vk = KEYS[s.key] ?? s.key.toUpperCase().charCodeAt(0); const mods = (s.alt ? 1 : 0) | (s.ctrl ? 2 : 0) | (s.shift ? 8 : 0);
       const base = { key: s.key, code: s.code ?? (s.key.length === 1 && /[a-z]/i.test(s.key) ? 'Key' + s.key.toUpperCase() : s.key), windowsVirtualKeyCode: vk, modifiers: mods };
-      await send('Input.dispatchKeyEvent', { type: 'keyDown', ...base }); await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base }); await settle(); out = s.key;
+      // Intro lleva su texto: sin él Chromium no emite keypress, y con el foco en un botón no pulsaba nada.
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', ...base, ...(s.key === 'Enter' ? { text: '\r' } : {}) }); await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base }); await settle(); out = s.key;
     } else if (s.type) { await send('Input.insertText', { text: s.type }); await settle(); out = s.type; }
     else if (s.until) {
       const end = performance.now() + (s.ms ?? 4000); let ok = false;
