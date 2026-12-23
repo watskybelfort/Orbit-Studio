@@ -121,6 +121,23 @@ describe('ToolExecutor', () => {
     expect(slot()).toBeNull();
   });
 
+  it('add_effect sin `mix` pone la de fábrica: la reverb deja oír el sonido, y en un retorno va sola', async () => {
+    const { store, executor } = setup();
+    const mixOf = async (trackIndex: number, args: Record<string, unknown>) => {
+      await executor.execute('add_effect', { trackIndex, slotIndex: 0, ...args });
+      const mix = store.project.mixer[trackIndex]!.slots[0]?.mix;
+      await executor.execute('remove_effect', { trackIndex, slotIndex: 0 });
+      return mix;
+    };
+    expect(await mixOf(1, { kind: 'reverb' })).toBe(0.25);
+    expect(await mixOf(1, { kind: 'reverb', mix: 1 })).toBe(1);
+    expect(await mixOf(1, { kind: 'compressor' })).toBe(1);
+    store.dispatch({ type: 'setSend', trackIndex: 1, target: 8, level: 0.7 });
+    expect(await mixOf(8, { kind: 'reverb' })).toBe(1);
+    const mix = findTool('add_effect')!.inputSchema.properties!['mix'] as { description: string };
+    expect(mix.description).toContain('reverb 0.25, convolver 0.25, delay 0.25, chorus 0.5');
+  });
+
   it('undo deshace SOLO los cambios de Claude, no los del usuario', async () => {
     const { store, executor } = setup();
     store.dispatch({ type: 'setTempo', tempo: 150 }); // cambio del usuario (local)

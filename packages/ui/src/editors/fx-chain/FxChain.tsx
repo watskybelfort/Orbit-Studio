@@ -15,7 +15,7 @@
  */
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
-import { EFFECT_LABELS, formatPercent, tr, type EffectSlot, type Id } from '@orbit/core';
+import { EFFECT_LABELS, effectMixAt, formatPercent, tr, type EffectSlot, type Id } from '@orbit/core';
 import { store } from '../../state/app';
 import { usePluginsStore } from '../../state/plugins';
 import { useProject } from '../../state/useProject';
@@ -278,7 +278,7 @@ function Chain({ at }: { at: ChainAddress }) {
                       value={slot.mix}
                       min={0}
                       max={1}
-                      defaultValue={1}
+                      defaultValue={effectMixAt(project, row.at, slot.kind)}
                       size={24}
                       name={tr(`Mezcla de ${name}`, `${name} mix`)}
                       format={formatPercent}
@@ -342,7 +342,7 @@ function Chain({ at }: { at: ChainAddress }) {
             // de la reproducción, no en el de la captura. Y un plugin que solo
             // es instrumento no hace nada en una cadena.
             plugins={at.chain === 'input' ? [] : plugins.filter((p) => p.effect)}
-            onInsert={(kind) => add(picker, newEffectSlot(kind, store.project), EFFECT_LABELS[kind])}
+            onInsert={(kind) => add(picker, newEffectSlot(kind, store.project, at), EFFECT_LABELS[kind])}
             onInsertPlugin={(p) => add(picker, newPluginSlot(p), p.name)}
             footer={
               <div className="fx-pick-footer">

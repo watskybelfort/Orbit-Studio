@@ -137,8 +137,9 @@ describe('el Autotune y la Cadena vocal miran la tonalidad del tema', () => {
 
   it('cableado: el Mixer y el Editor de canal insertan con la tonalidad; la vista previa lee del beat', () => {
     // La lista es una sola para los dos y pone cada efecto con `newEffectSlot`.
-    expect(newEffectSlot('autotune', { key: doMenor }).params).toEqual(insertEffectParams('autotune', { key: doMenor }));
-    expect(readSource('editors/fx-chain/FxChain.tsx')).toContain('newEffectSlot(kind, store.project)');
+    const song = { ...createEmptyProject(), key: doMenor };
+    expect(newEffectSlot('autotune', song, { chain: 'insert', trackIndex: 1 }).params).toEqual(insertEffectParams('autotune', song));
+    expect(readSource('editors/fx-chain/FxChain.tsx')).toContain('newEffectSlot(kind, store.project, at)');
     const chain = readSource('editors/mixer/ChainPanel.tsx');
     expect(chain).toContain('Leer del beat');
     expect(chain).toContain('readBeatKey()');

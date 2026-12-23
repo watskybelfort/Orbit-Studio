@@ -36,6 +36,7 @@ import {
   createKeymapZone,
   createPattern,
   dbToGain,
+  effectMixAt,
   effectSpecs,
 
   findParamSpec,
@@ -1281,7 +1282,7 @@ export class ToolExecutor {
       id: newId(),
       kind,
       enabled: true,
-      mix: clamp(optNumber(a, 'mix') ?? 1, 0, 1),
+      mix: clamp(optNumber(a, 'mix') ?? effectMixAt(this.project, { chain, trackIndex }, kind), 0, 1),
       params,
       ...(sidechainSource !== undefined ? { sidechainSource } : {}),
       ...(typeof midiSource === 'string' ? { midiSource } : {}),

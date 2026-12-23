@@ -26,7 +26,7 @@
  */
 
 import { useCallback, useState } from 'react';
-import { busTracks, tr } from '@orbit/core';
+import { addSendCommand, busTracks, tr } from '@orbit/core';
 import { reportActivity } from '../../collab/presence';
 import { store } from '../../state/app';
 import { notifyBanner } from '../../state/bounce';
@@ -38,7 +38,7 @@ import { ChainPanel } from './ChainPanel';
 import { FloatingMenu } from './FloatingMenu';
 import { printedBadge } from './input-chain';
 import { insertIdentity } from './insert-identity';
-import { SEND_DEFAULT, trackLabel } from './mixer-format';
+import { trackLabel } from './mixer-format';
 import { Strip } from './Strip';
 import './mixer.css';
 
@@ -79,7 +79,7 @@ export function Mixer() {
       const has = t.sends.some((s) => s.target === target);
       try {
         store.dispatch(
-          { type: 'setSend', trackIndex: selIndex, target, level: has ? null : SEND_DEFAULT },
+          has ? { type: 'setSend', trackIndex: selIndex, target, level: null } : addSendCommand(store.project, selIndex, target),
           { label: has ? tr(`Quitar send ${selIndex} → ${target}`, `Remove send ${selIndex} → ${target}`) : `Send ${selIndex} → ${target}` },
         );
       } catch (error) {

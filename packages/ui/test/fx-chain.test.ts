@@ -121,12 +121,22 @@ describe('dónde entra uno nuevo', () => {
   });
 
   it('con sus valores de fábrica; el Autotune, en la tonalidad del tema', () => {
-    const key = { root: 7, scale: 'Menor natural', source: 'manual' } as const;
-    expect(newEffectSlot('eq', { key })).toMatchObject({ kind: 'eq', enabled: true, params: defaultEffectParams('eq') });
-    expect(newEffectSlot('autotune', { key }).params['root']).toBe(7);
-    expect(newEffectSlot('eq', {}).id).not.toBe(newEffectSlot('eq', {}).id);
+    const project: Project = { ...createEmptyProject(), key: { root: 7, scale: 'Menor natural', source: 'manual' } };
+    const add = (kind: EffectKind) => newEffectSlot(kind, project, INSERT);
+    expect(add('eq')).toMatchObject({ kind: 'eq', enabled: true, params: defaultEffectParams('eq') });
+    expect(add('autotune').params['root']).toBe(7);
+    expect(add('eq').id).not.toBe(add('eq').id);
     const plugin = { id: 'tremolo', name: 'Tremolo', params: [{ key: 'rate', label: 'Rate', min: 0, max: 10, default: 4 }] } as unknown as PluginInfo;
     expect(newPluginSlot(plugin)).toMatchObject({ kind: 'plugin', pluginId: 'tremolo', params: { rate: 4 } });
+  });
+
+  it('una reverb no tapa el sonido al que se le pone; en un retorno, solo ella', () => {
+    const project = createEmptyProject();
+    const mix = () => [INSERT, INPUT, CHANNEL].map((at) => newEffectSlot('reverb', project, at).mix);
+    expect(mix()).toEqual([0.25, 0.25, 0.25]);
+    applyCommand(project, { type: 'setSend', trackIndex: 1, target: 2, level: 0.7 });
+    expect(mix()).toEqual([1, 0.25, 0.25]);
+    expect(newEffectSlot('compressor', project, CHANNEL).mix).toBe(1);
   });
 });
 

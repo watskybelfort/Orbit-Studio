@@ -20,8 +20,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  DEFAULT_SEND_LEVEL,
   SEND_PART_LABELS,
   SEND_PART_SHORT,
+  addSendCommand,
   defaultMixerTrackName,
   tr,
   wouldLoop,
@@ -50,8 +52,6 @@ function describeSendShape(send: ResolvedSend): string {
 import { layoutGraph, type GraphLink, type GraphNode } from './layout';
 import './graph.css';
 
-/** Nivel con el que nace un envío nuevo (el mismo que el menú del mixer). */
-const SEND_DEFAULT = 0.7;
 const MIN_SCALE = 0.4;
 const MAX_SCALE = 1.8;
 
@@ -177,10 +177,9 @@ export function GraphEditor() {
       );
     } else {
       if (project.mixer[index]?.sends.some((s) => s.target === target)) return;
-      store.dispatch(
-        { type: 'setSend', trackIndex: index, target, level: SEND_DEFAULT },
-        { label: tr(`Envío de ${from.label} a ${targetName}`, `Send from ${from.label} to ${targetName}`) },
-      );
+      store.dispatch(addSendCommand(project, index, target), {
+        label: tr(`Envío de ${from.label} a ${targetName}`, `Send from ${from.label} to ${targetName}`),
+      });
     }
   };
 
@@ -232,7 +231,7 @@ export function GraphEditor() {
       from: link.from.ref as number,
       to: link.to.ref as number,
       y: e.clientY,
-      level: link.level ?? SEND_DEFAULT,
+      level: link.level ?? DEFAULT_SEND_LEVEL,
     };
   };
 

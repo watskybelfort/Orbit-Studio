@@ -22,6 +22,8 @@ import {
   NOVA_PRESETS,
   PRISMA_PRESETS,
   SCALES,
+  defaultEffectMix,
+  type EffectKind,
   type InstrumentKind,
 } from '@orbit/core';
 import {
@@ -63,7 +65,14 @@ const effectParamsHelp = Object.entries(EFFECT_PARAMS)
   .map(([kind, specs]) => `${kind}: ${specs.map((s) => s.key).join(',') || '(sin parámetros)'}`)
   .join(' · ');
 
-const EFFECT_KINDS = Object.keys(EFFECT_PARAMS).filter((k) => k !== 'plugin');
+const EFFECT_KINDS = (Object.keys(EFFECT_PARAMS) as EffectKind[]).filter((k) => k !== 'plugin');
+
+/** Con qué mezcla entra cada uno, sacado de la regla: escrito aparte acabaría diciendo otra cosa. */
+const effectMixHelp =
+  'Dry/wet del slot. Por defecto 1, salvo los que se suman al sonido: ' +
+  `${EFFECT_KINDS.filter((k) => defaultEffectMix(k) < 1).map((k) => `${k} ${defaultEffectMix(k)}`).join(', ')}. ` +
+  'En una pista de retorno (solo recibe envíos), también 1.';
+
 const INSTRUMENT_KINDS = Object.keys(INSTRUMENT_PARAMS);
 
 /**
@@ -468,7 +477,7 @@ export const TOOLS: ToolDef[] = [
         midiSource: midiSourceSchema,
         kind: { type: 'string', enum: EFFECT_KINDS, description: 'Tipo de efecto.' },
         params: paramsObjectSchema(''),
-        mix: { type: 'number', minimum: 0, maximum: 1, description: 'Dry/wet del slot (por defecto 1).' },
+        mix: { type: 'number', minimum: 0, maximum: 1, description: effectMixHelp },
         sidechainSource: {
           type: 'integer',
           minimum: 0,

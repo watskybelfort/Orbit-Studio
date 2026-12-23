@@ -1,6 +1,6 @@
 /**
- * Medidas y textos que comparten las piezas del Mixer: el alto del fader, el
- * nivel de fábrica de un envío y cómo se escribe cada valor. Sin React.
+ * Medidas y textos que comparten las piezas del Mixer: el alto del fader y cómo
+ * se escribe cada valor. Sin React.
  */
 
 import { effectLabel, tr, type EffectSlot, type MixerTrack } from '@orbit/core';
@@ -9,7 +9,6 @@ import { localizedDefaultName } from '../../i18n/default-names';
 import { type InsertIdentity } from './insert-identity';
 
 export const FADER_H = 140;
-export const SEND_DEFAULT = 0.7;
 
 // Los números los escribe core, igual en toda la app.
 export { formatPan } from '@orbit/core';
