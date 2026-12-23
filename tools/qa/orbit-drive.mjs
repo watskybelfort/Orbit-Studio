@@ -52,11 +52,21 @@ const onMessage = (raw) => {
   if (m.id && waiting.has(m.id)) { const w = waiting.get(m.id); waiting.delete(m.id); m.error ? w.no(new Error(m.error.message)) : w.ok(m.result); }
 };
 const send = (method, params = {}) => new Promise((ok, no) => { const id = seq++; waiting.set(id, { ok, no }); cdp.send(JSON.stringify({ id, method, params })); });
-let ZF = 1; // se calibra al conectar moviendo el ratón de verdad y leyendo clientX
+let ZF = 1; // de las coordenadas de la página a las del ratón de Chromium
+let zoomed = 1; // la escala de la interfaz con la que se midió ZF
 const ev = async (expression) => {
   const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
   return r.result.value;
+};
+const ZOOM = 'Number(getComputedStyle(document.documentElement).zoom)||1';
+// Un movimiento real a (400,400) y lo que la página dice que fue. Sin respuesta, la escala.
+const calibrate = async (zoom) => {
+  await ev("(()=>{window.__cal=null;window.addEventListener('mousemove',e=>{window.__cal=[e.clientX,e.clientY]},{once:true,capture:true})})()");
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 400, button: 'none' });
+  const cal = await ev("new Promise(r=>{let k=0;const t=setInterval(()=>{if(window.__cal||k++>40){clearInterval(t);r(window.__cal)}},10)})");
+  ZF = cal ? 400 / cal[0] : zoom;
+  zoomed = zoom;
 };
 // Una conexión cada vez: la ventana principal, o una suelta si un paso la pide.
 const attach = async (target) => {
@@ -65,17 +75,15 @@ const attach = async (target) => {
   cdp.on('message', onMessage);
   await new Promise((ok, no) => { cdp.on('open', ok); cdp.on('error', no); });
   await send('Runtime.enable');
-  // Calibración: un movimiento real a (400,400) y lo que la página dice que fue.
-  await ev("(()=>{window.__cal=null;window.addEventListener('mousemove',e=>{window.__cal=[e.clientX,e.clientY]},{once:true,capture:true})})()");
-  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 400, button: 'none' });
-  const cal = await ev("new Promise(r=>{let k=0;const t=setInterval(()=>{if(window.__cal||k++>40){clearInterval(t);r(window.__cal)}},10)})");
-  ZF = cal ? 400 / cal[0] : 1;
+  await calibrate(await ev(ZOOM));
 };
 await attach(page);
 const settle = () => Promise.race([ev('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,80))))'), new Promise((r) => setTimeout(r, 700))]);
 const rectOf = async (sel, text, nth = 0) => {
-  const r = await ev(`(()=>{const re=${text ? `new RegExp(${JSON.stringify(text)},'i')` : 'null'};const l=[...document.querySelectorAll(${JSON.stringify(sel)})].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&(!re||re.test((e.getAttribute('aria-label')||'')+' '+(e.title||'')+' '+e.textContent))});const e=l[${nth}];if(!e)return null;e.scrollIntoView({block:'nearest',inline:'nearest'});const r=e.getBoundingClientRect();const z=Number(getComputedStyle(document.documentElement).zoom)||1;return {x:r.x,y:r.y,w:r.width,h:r.height,z,n:l.length,t:e.textContent.trim().slice(0,50)}})()`);
+  const r = await ev(`(()=>{const re=${text ? `new RegExp(${JSON.stringify(text)},'i')` : 'null'};const l=[...document.querySelectorAll(${JSON.stringify(sel)})].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&(!re||re.test((e.getAttribute('aria-label')||'')+' '+(e.title||'')+' '+e.textContent))});const e=l[${nth}];if(!e)return null;e.scrollIntoView({block:'nearest',inline:'nearest'});const r=e.getBoundingClientRect();const z=${ZOOM};return {x:r.x,y:r.y,w:r.width,h:r.height,z,n:l.length,t:e.textContent.trim().slice(0,50)}})()`);
   if (!r) throw new Error(`no encuentro «${sel}»${text ? ` con /${text}/` : ''}`);
+  // Un paso anterior ha cambiado la escala (o ha recargado con otra).
+  if (r.z !== zoomed) await calibrate(r.z);
   return r;
 };
 const mouse = (type, x, y, extra = {}) => send('Input.dispatchMouseEvent', { type, x: x * ZF, y: y * ZF, button: 'left', clickCount: 1, ...extra });
