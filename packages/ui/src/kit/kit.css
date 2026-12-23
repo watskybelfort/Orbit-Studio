@@ -585,4 +585,131 @@
     background: var(--text-dim);
     color: var(--window);
   }
+
+  /* ── Selector ── El botón es nuestro y la lista, la de los menús: cristal, esquina
+     redonda, filas de 28. Mide lo que su opción más larga (`option-width.ts`). */
+  .o-sel {
+    appearance: base-select;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    min-width: calc(var(--ch) * 1ch + 38px);
+    max-width: 100%;
+    height: var(--h-md);
+    padding: 0 9px 0 11px;
+    overflow: hidden;
+    border: 0;
+    border-radius: calc(var(--r-md) * var(--ck));
+    corner-shape: var(--corner);
+    background: var(--fill-2);
+    color: var(--text);
+    font: 500 var(--text-md) / 18px var(--font-ui);
+    letter-spacing: -0.006em;
+    white-space: nowrap;
+    transition: background-color var(--t-press) var(--spring-press);
+  }
+
+  .o-sel:is(:hover, :open) {
+    background: var(--fill-1);
+  }
+
+  .o-sel[data-size='sm'] {
+    min-width: calc(var(--ch) * 1ch + 34px);
+    height: var(--h-sm);
+    padding: 0 7px 0 9px;
+    border-radius: calc(var(--r-sm) * var(--ck));
+    font-size: var(--text-sm);
+    line-height: 16px;
+  }
+
+  .o-sel:disabled {
+    opacity: 0.38;
+    background: var(--fill-2);
+  }
+
+  /* Dos puntas de flecha: se despliega, y puede ser hacia arriba. */
+  .o-sel::picker-icon {
+    content: '';
+    flex: none;
+    width: 8px;
+    height: 12px;
+    margin-left: auto;
+    background: var(--text-dim);
+    clip-path: polygon(
+      0 4.5px, 4px 0.5px, 8px 4.5px, 7px 5.5px, 4px 2.5px, 1px 5.5px,
+      1px 6.5px, 4px 9.5px, 7px 6.5px, 8px 7.5px, 4px 11.5px, 0 7.5px, 1px 6.5px, 1px 5.5px
+    );
+  }
+
+  .o-sel::picker(select) {
+    appearance: base-select;
+    max-height: min(420px, calc(60vh / var(--ui-scale, 1)));
+    margin: 4px 0;
+    padding: 4px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--hair-in);
+    border-radius: calc(var(--r-md) + 5px);
+    background: var(--mat-popup);
+    backdrop-filter: var(--mat-blur);
+    box-shadow: var(--e-4);
+    color: var(--text);
+    opacity: 0;
+    transform-origin: 16px 0;
+    transition:
+      opacity var(--t-exit) var(--ease-exit),
+      display var(--t-exit) allow-discrete,
+      overlay var(--t-exit) allow-discrete;
+  }
+
+  .o-sel:open::picker(select) {
+    opacity: 1;
+    transition:
+      opacity var(--t-fade),
+      scale var(--t-press) var(--spring-press);
+  }
+
+  @starting-style {
+    .o-sel:open::picker(select) {
+      opacity: 0;
+      scale: 0.94;
+    }
+  }
+
+  .o-sel option {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: var(--h-md);
+    padding: 0 12px 0 8px;
+    border-radius: var(--r-md);
+    outline: 0;
+    background: none;
+    color: var(--text);
+    font: 450 var(--text-md) / 18px var(--font-ui);
+    white-space: nowrap;
+  }
+
+  .o-sel option:is(:hover, :focus) {
+    background: var(--fill-1);
+  }
+
+  .o-sel option:checked {
+    font-weight: 600;
+  }
+
+  .o-sel option:disabled {
+    background: none;
+    color: var(--text-dim);
+  }
+
+  .o-sel option::checkmark {
+    content: '';
+    flex: none;
+    width: 12px;
+    height: 9px;
+    background: var(--accent-ink);
+    clip-path: polygon(0 4.6px, 1.2px 3.4px, 4.2px 6.4px, 10.6px 0, 11.8px 1.2px, 4.2px 8.8px);
+  }
 }
