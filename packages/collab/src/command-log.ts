@@ -210,6 +210,21 @@ function collectTrackDeletions(cmd: Command): Id[] {
 }
 
 /**
+ * El comando sin lo que una v3.24 no conoce, y por lo que rechazaría el lote
+ * entero: hoy, solo el género del tema. Componer en una sala ya no lo lleva;
+ * esto es para deshacer o rehacer en ella un beat compuesto antes de crearla.
+ */
+function forOlderClients(cmd: Command): Command | null {
+  if (cmd.type === 'batch') {
+    const commands = cmd.commands.map(forOlderClients).filter((c) => c !== null);
+    return commands.length > 0 ? { ...cmd, commands } : null;
+  }
+  if (cmd.type !== 'setMeta' || !('genre' in cmd.patch)) return cmd;
+  const { genre: _, ...patch } = cmd.patch;
+  return Object.keys(patch).length > 0 ? { ...cmd, patch } : null;
+}
+
+/**
  * Enlaza un ProjectStore con el log de comandos de un Y.Doc. Es la pieza que
  * CollabSession usa por dentro; no sabe nada de WebSockets, así que se puede
  * testear conectando dos Y.Doc a mano.
@@ -305,7 +320,8 @@ export class CommandLogBinding {
       if (origin.startsWith('remote:')) return;
       // El inverso de un comando denegado que estamos revirtiendo: ni al log.
       if (this.reverting) return;
-      this.append(cmd, origin, mergeKey);
+      const sent = forOlderClients(cmd);
+      if (sent) this.append(sent, origin, mergeKey);
     });
 
     // Por si el doc traía entradas pendientes fuera del caso estándar.

@@ -211,6 +211,35 @@ describe('CommandLogBinding: convergencia', () => {
     expectConverged(storeA, storeB);
   });
 
+  it('deshacer en la sala un beat de antes no lleva su género: una v3.24 rechazaría el lote', () => {
+    const storeA = new ProjectStore();
+    const storeB = new ProjectStore();
+    const channel = createChannel('sub808', 0);
+    storeA.dispatch({
+      type: 'batch',
+      commands: [
+        { type: 'addChannel', channel },
+        { type: 'setMeta', patch: { genre: 'trap' } },
+      ],
+    });
+    const docA = new Y.Doc();
+    const docB = new Y.Doc();
+    linkDocs(docA, docB);
+    new CommandLogBinding(storeA, docA, { name: 'Ana', color: '#e6675a' }).start();
+    new CommandLogBinding(storeB, docB, { name: 'Beto', color: '#5aa9e6' }).start();
+    expect(storeB.project.channels[channel.id]).toBeDefined();
+
+    storeA.undo();
+    expect(storeA.project.meta.genre).toBeUndefined();
+    expect(storeB.project.channels[channel.id]).toBeUndefined();
+    storeA.redo();
+    expect(storeB.project.channels[channel.id]).toBeDefined();
+    // Lo que va con el género en el mismo cambio sí viaja.
+    storeA.dispatch({ type: 'setMeta', patch: { title: 'Nuevo', genre: 'rave' } });
+    expect(storeB.project.meta.title).toBe('Nuevo');
+    expect(JSON.stringify(docA.getArray('commands'))).not.toContain('genre');
+  });
+
   it('ediciones concurrentes (updates retenidos) convergen al soltar', () => {
     const { storeA, storeB, link } = setupTwoClients();
 
