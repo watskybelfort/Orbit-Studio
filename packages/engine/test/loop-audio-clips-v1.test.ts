@@ -35,7 +35,8 @@ function clipProject(beats: number, sampleId = 'dc'): CompiledProject {
       name: sampleId,
       path: `qa:${sampleId}`,
       hash: 'x',
-      duration: SAMPLE_SECONDS,
+      // Acaba con el clip: si siguiera, su borde suelto se fundiría (`clip-edges.ts`), y aquí se buscan huecos del motor.
+      duration: beats / 2,
     },
   });
   applyCommand(p, {

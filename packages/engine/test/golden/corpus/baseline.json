@@ -1,14 +1,14 @@
 {
   "formatVersion": 1,
-  "orbitVersion": "4.0.0",
-  "recordedAt": "2026-12-23T23:16:00.535Z",
+  "orbitVersion": "4.1.0",
+  "recordedAt": "2026-12-24T00:59:19.123Z",
   "recordedOn": {
     "platform": "win32",
     "arch": "x64",
     "node": "24.22.1",
     "v8": "13.6.233.17-node.58"
   },
-  "accepted": "La fase al azar de Prisma se cuenta por canal y no en todo el proyecto, para que un stem sea lo que hay en la mezcla. Ninguna ventana de los temas se mueve más de 0,5 dB.",
+  "accepted": "un borde de audio recortado que queda suelto se funde 5 ms al salir y 2 al entrar (91 §2.2)",
   "files": {
     "curvas-efectos.orbit": "dab8c03cd1b614084986a8a17f10db60dfc286418fb5461cf225a110b1b3d0a4",
     "curvas-ganancias.orbit": "4c0836576a9aadb3a636b1747fc07322098e0a6499551215a3f7a52a6e211fcf",
@@ -1317,17 +1317,17 @@
     },
     "slides-y-kits": {
       "covers": "slides y legato, multisample con capas, kit por teclas, Slicer con cortes, recortes del sampler, clips de audio estirados y transpuestos, swing y marcador de tempo",
-      "hash": "c6e188c9401b7aed608d4ca39b7c78bab74dabaa47d3cbba5fdb187c83511406",
+      "hash": "dddc1fd11f0f57ad6e6b583cc3a98320c01bb6cbf0604d2f8cf4507c9c5fae64",
       "samples": 495168,
       "sampleRate": 44100,
       "total": {
-        "lufs": -9.005715090128996,
+        "lufs": -9.00579329133063,
         "peakDb": -0.8013113247560887,
-        "low": -3.2341554883728723,
-        "lowMid": -3.2850782441574964,
-        "highMid": -13.239298126372232,
-        "high": -20.79310306772335,
-        "corr": 0.9168249164573545
+        "low": -3.234089783000816,
+        "lowMid": -3.2851494369923158,
+        "highMid": -13.239264683771667,
+        "high": -20.79302953298491,
+        "corr": 0.9168209283208346
       },
       "windows": [
         {
@@ -1358,13 +1358,13 @@
           "corr": 0.8447342807414788
         },
         {
-          "lufs": -10.483543513484609,
+          "lufs": -10.484631670018437,
           "peakDb": -0.8013118925098126,
-          "low": -3.312975755828616,
-          "lowMid": -3.643917615073755,
-          "highMid": -10.808178148004151,
-          "high": -18.254108382221318,
-          "corr": 0.8969940650172064
+          "low": -3.3122762878968306,
+          "lowMid": -3.644804432604731,
+          "highMid": -10.807661736855572,
+          "high": -18.253348702470316,
+          "corr": 0.8969452651500224
         },
         {
           "lufs": -10.230991414594472,
@@ -1407,6 +1407,10 @@
         {
           "version": "4.0.0",
           "reason": "La fase al azar de Prisma se cuenta por canal y no en todo el proyecto, para que un stem sea lo que hay en la mezcla. Ninguna ventana de los temas se mueve más de 0,5 dB."
+        },
+        {
+          "version": "4.1.0",
+          "reason": "un borde de audio recortado que queda suelto se funde 5 ms al salir y 2 al entrar (91 §2.2)"
         }
       ]
     },

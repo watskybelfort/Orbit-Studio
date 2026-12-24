@@ -679,6 +679,7 @@ y los ejecuta con onnxruntime en un worker. El audio no sale de la máquina.
 | **Mover, duplicar, copiar, pegar y cambiar efectos** con ratón o teclado, también entre pistas | v4.1 |
 | **Drive** a 4x sin notas inventadas y con «Igualar volumen»; **Delay** en tresillo o milisegundos y que se aparta de la voz; reverb, delay y coro conservan lo de los lados | v4.1 |
 | **808**: suena entero, a una voz, en su nota y con slide de verdad | v4.1 |
+| **Cortar audio sin clic**: el borde que queda suelto al mover, silenciar o borrar un trozo se funde solo (2 ms al entrar, 5 al salir). Dos trozos que encajan suenan igual que el entero | v4.2 |
 | **Redobles** en un paso o en una nota: golpes, tresillos, rampa de fuerza y de tono. Salen en el .mid y en el .wav | v4.1 |
 | **Swing por canal**, en % de MPC | v4.1 |
 | **«Otra vez»** (Alt+Mayús+R): repite la última línea grabada y apila la toma. Al borrar la toma que suena, pasa a sonar otra | v4.1 |

@@ -51,6 +51,7 @@ import {
   type MeterChange,
   type TempoChange,
 } from './protocol';
+import { looseEdges, type AudioPiece } from './clip-edges';
 import { applyMixerSolo } from './mixer-solo';
 
 export type PlayMode =
@@ -393,6 +394,11 @@ export function compileProject(project: Project, play: PlayMode): CompiledProjec
 
   const events: CompiledNoteEvent[] = [];
   const audioClips: CompiledAudioClip[] = [];
+  /** De qué clip sale cada uno de `audioClips`, y los que suenan en la canción aunque aquí no se rendericen. */
+  const audioPieces: AudioPiece[] = [];
+  const heardAudio: AudioPiece[] = [];
+  const laneTrack = (clip: Clip): number =>
+    Math.max(0, Math.min(project.mixer.length - 1, project.playlistTracks[clip.playlistTrackId]?.mixerTrack ?? 0));
   const automation: CompiledAutomationEvent[] = [];
   let lengthBeats = 4;
 
@@ -458,7 +464,13 @@ export function compileProject(project: Project, play: PlayMode): CompiledProjec
     );
     const only = play.clipIds ? new Set(play.clipIds) : null;
     for (const clip of Object.values(project.clips)) {
-      if (only && !only.has(clip.id)) continue;
+      if (only && !only.has(clip.id)) {
+        // No se renderiza, pero cuenta para saber si el borde de otro queda suelto.
+        if (clip.kind === 'audio' && clip.sampleId && !clip.muted && activeTracks.has(clip.playlistTrackId)) {
+          heardAudio.push({ clip, mixerTrack: laneTrack(clip) });
+        }
+        continue;
+      }
       if (clip.muted || !activeTracks.has(clip.playlistTrackId)) continue;
       if (clip.kind === 'pattern' && clip.patternId) {
         // Un clip huérfano (su patrón ya no existe) NO alarga la canción: antes
@@ -479,13 +491,13 @@ export function compileProject(project: Project, play: PlayMode): CompiledProjec
         const pitch = clip.audioPitch;
         // El carril de la playlist decide a qué pista de mixer va (0 = master si
         // no se ha elegido). Se acota al rango real del mixer.
-        const lane = project.playlistTracks[clip.playlistTrackId];
-        const mixerTrack = Math.max(0, Math.min(project.mixer.length - 1, lane?.mixerTrack ?? 0));
+        const mixerTrack = laneTrack(clip);
         if (soloSources && !soloSources.has(mixerTrack)) continue;
         // Fundidos: se acotan AQUÍ y no en el kernel para que dos fundidos que
         // se pisan (arrastrados a tope los dos) repartan el clip por la mitad
         // en vez de cancelarse o dejar la ganancia por encima de 1.
         const { fadeIn, fadeOut } = clampFades(clip.fadeIn, clip.fadeOut, clip.length);
+        audioPieces.push({ clip, mixerTrack });
         audioClips.push({
           start: clip.start,
           length: clip.length,
@@ -553,6 +565,15 @@ export function compileProject(project: Project, play: PlayMode): CompiledProjec
     ) {
       meterMap.push({ beat: marker.time, num: Math.round(marker.timeSigNum) });
     }
+  }
+
+  // Con el mapa de tempo hecho: los bordes de audio que quedaron sueltos al cortar, fundidos.
+  if (audioPieces.length > 0) {
+    looseEdges(audioPieces, [...audioPieces, ...heardAudio], project, tempoMap).forEach((edge, i) => {
+      const clip = audioClips[i]!;
+      if (edge.fadeIn > 0) clip.fadeIn = Math.min(edge.fadeIn, clip.length - (clip.fadeOut ?? 0));
+      if (edge.fadeOut > 0) clip.fadeOut = Math.min(edge.fadeOut, clip.length - (clip.fadeIn ?? 0));
+    });
   }
 
   return {
