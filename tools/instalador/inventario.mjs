@@ -6,6 +6,7 @@
 // antes de comprimirla (`artifactBuildStarted` en electron-builder.yml).
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { nsisDirecto } from './nsis-directo.mjs';
 
 export const LISTA = 'resources/orbit-archivos.txt';
 
@@ -40,6 +41,7 @@ export function escribirInventario(carpeta) {
 
 /** El gancho de electron-builder. No dice dónde está la app: al lado de lo que va a compilar. */
 export function artifactBuildStarted({ file }) {
+  nsisDirecto();
   const app = join(dirname(file), 'win-unpacked');
   if (!existsSync(join(app, 'resources', 'app.asar'))) throw new Error(`no encuentro la app empaquetada en ${app}: sin su lista el instalador no pondría nada`);
   console.log(`  • lista de archivos escrita  total=${escribirInventario(app)}`);

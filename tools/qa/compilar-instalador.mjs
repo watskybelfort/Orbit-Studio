@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { escribirInventario } from '../instalador/inventario.mjs';
+import { nsisDirecto } from '../instalador/nsis-directo.mjs';
 import { sinEjecutar } from '../instalador/sin-ejecutar.mjs';
 import { compilarVentana, leeSuPaquete } from '../instalador/ventana.mjs';
 
@@ -47,6 +48,7 @@ export async function compilar(proyecto = join(RAIZ, 'apps', 'desktop')) {
   const { nsisTemplatesDir } = de('app-builder-lib/out/targets/nsis/nsisUtil.js');
   const carpeta = mkdtempSync(join(tmpdir(), 'orbit-instalador-'));
   sinEjecutar(carpeta);
+  nsisDirecto();
   compilarVentana(); // la que NSIS mete dentro
   let sha512 = null;
 
