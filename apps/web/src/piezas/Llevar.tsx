@@ -6,7 +6,7 @@ import type { Idioma } from '../datos/rutas';
 import { TEXTOS } from '../textos';
 
 /** Lo que mide la ventana de Exportar en su recorte (herramientas/captura.mjs). */
-export const RECORTE = { ancho: 600, alto: 384 } as const;
+export const RECORTE = { ancho: 600, alto: 410 } as const;
 
 export function Llevar({ idioma }: { idioma: Idioma }) {
   const { beat, llevar: t } = TEXTOS[idioma];

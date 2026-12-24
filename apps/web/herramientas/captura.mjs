@@ -98,7 +98,7 @@ const pasos = (idioma, bateria) => [
     const ui = window.__orbitUi.getState();
     ui.openWindow('export');
     ui.moveWindow('export', 400, 120);
-    ui.resizeWindow('export', 600, 384);
+    ui.resizeWindow('export', 600, 410);
   }),
   { wait: 6000 },
   ...['claro', 'oscuro'].flatMap((tema) => [
@@ -107,7 +107,7 @@ const pasos = (idioma, bateria) => [
     { shot: `export-${idioma}-${tema}.png` },
   ]),
   js(() => {
-    const { x, y, width, height } = document.querySelector('.export-panel').closest('.iw').getBoundingClientRect();
+    const { x, y, width, height } = [...document.querySelectorAll('.iw')].find((v) => /^Export/.test(v.querySelector('.iw-title-text').textContent)).getBoundingClientRect();
     return `CAJA ${[x, y, width, height].map(Math.round).join(' ')}`;
   }),
   js(() => window.__orbitUi.getState().closeWindow('export')),
