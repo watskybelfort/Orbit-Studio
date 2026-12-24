@@ -21,7 +21,7 @@ namespace OrbitSetup {
     /// Lo único que Orbit pone en la raíz de su carpeta. Lo vigila tools/qa/package-smoke.mjs.
     public static readonly string[] Raiz = {
       Ventana.App, "LICENSE.electron.txt", "LICENSES.chromium.html", "chrome_100_percent.pak", "chrome_200_percent.pak", "resources.pak", "icudtl.dat",
-      "snapshot_blob.bin", "v8_context_snapshot.bin", "d3dcompiler_47.dll", "dxcompiler.dll", "dxil.dll", "electron_wer.dll", "ffmpeg.dll", "libEGL.dll",
+      "snapshot_blob.bin", "v8_context_snapshot.bin", "d3dcompiler_47.dll", "dxcompiler.dll", "dxil.dll", "electron_wer.dll", "Orbit Studio_wer.dll", "ffmpeg.dll", "libEGL.dll",
       "libGLESv2.dll", "vk_swiftshader.dll", "vk_swiftshader_icd.json", "vulkan-1.dll" };
 
     /// ¿Puede ser esa ruta, relativa a la carpeta, un archivo de Orbit? Una lista estropeada no llega más lejos.
