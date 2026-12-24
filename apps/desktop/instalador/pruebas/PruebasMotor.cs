@@ -147,14 +147,14 @@ namespace OrbitSetup {
       int muertes = 0, vueltas = 0, malos = 0; var mal = ""; var yo = Process.GetCurrentProcess().MainModule.FileName;
       foreach (var que in new[] { "a", "q" }) for (int k = 1; ; k += k < 6 ? 1 : 5) {
         bool fuera = k > 60; if (k > 100) break; // los primeros pasos, uno a uno; los últimos cuatro mueren cuando sea, también a media escritura
-        var c = Vieja("muere el proceso a mitad", true); var antes = Foto(c);
+        var c = Vieja("muere el proceso a mitad", true); var antes = Foto(c); var suyos = Inventario.Presentes(c, Inventario.Suyos(c));
         using (var p = Process.Start(new ProcessStartInfo(yo, "--morir \"" + raiz + "\" " + que + "m" + cuenta + " " + (fuera ? -1 : k) + " " + Motor.Turno) { UseShellExecute = false, RedirectStandardOutput = true })) {
           if (fuera && !p.WaitForExit(120 + (k - 60) * 9)) try { p.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } // justo se estaba yendo
           if (!p.WaitForExit(30000)) { p.Kill(); p.WaitForExit(); Dice(false, "no acaba"); }
           if (p.ExitCode == 0) { if (!fuera) k = 60; continue; }
         }
         muertes++; bool medias = Directory.Exists(Path.Combine(c, Motor.Antes)); if (medias) vueltas++; int r = Motor.Vuelve(c); var ahora = Foto(c).Where(x => !x.StartsWith(Motor.Basura)).ToList();
-        bool nueva = que == "a" ? Inventario.Leer(c) != null && Inventario.PorQueNoEsta(c, Inventario.Leer(c)) == null && File.ReadAllText(Path.Combine(c, Inventario.Quitador)) == "quitador v2" : !File.Exists(Path.Combine(c, Ventana.App)) && File.Exists(Path.Combine(c, Inventario.Quitador));
+        bool nueva = que == "a" ? Inventario.Leer(c) != null && Inventario.PorQueNoEsta(c, Inventario.Leer(c)) == null && File.ReadAllText(Path.Combine(c, Inventario.Quitador)) == "quitador v2" : suyos.Count > 5 && Inventario.Presentes(c, suyos).All(x => x == Inventario.Quitador); // el desinstalador se va el último: puede morir antes o después de eso
         if (r != 0 || !Tesoro(c) || !File.Exists(Path.Combine(c, "cancion.orbit")) || !(Igual(antes, Foto(c)) || (!medias && nueva))) { malos++; mal += " " + que + k + ":" + Difiere(antes, ahora); }
       }
       Dice(malos == 0 && muertes > 20 && vueltas > 12, muertes + " muertes, " + vueltas + " a medias, y «--devolver» deja lo que había" + mal);
