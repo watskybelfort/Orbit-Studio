@@ -20,7 +20,7 @@
  * sin reimplementar su comportamiento.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   applyCommand,
   createChannel,
@@ -53,6 +53,12 @@ function cachesOf(engine: AudioEngine): { loaded: Set<string>; durations: Map<st
   };
   return { loaded: anyEngine.loadedSamples, durations: anyEngine.sampleDurations };
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('collectWorkletSamples contra un AudioEngine real', () => {
   it('el motor real dice que SÍ sabe olvidar, y recibe el collectSamples', () => {

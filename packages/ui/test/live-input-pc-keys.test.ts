@@ -10,7 +10,7 @@
  * `window` de mentira (como `live-input-bend.test.ts`).
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CODE_TO_NOTE, modalOpen, pcKeyId, pcKeyNote, type PcKeyEvent } from '../src/state/live-input';
 
 const key = (code: string, extra: Partial<PcKeyEvent> = {}): PcKeyEvent => ({
@@ -23,6 +23,12 @@ const key = (code: string, extra: Partial<PcKeyEvent> = {}): PcKeyEvent => ({
   ...extra,
 });
 const free = { typing: false, modal: false };
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('piano del PC: reglas', () => {
   it('fila Z desde Do4 y fila Q desde Do5, por posición física', () => {

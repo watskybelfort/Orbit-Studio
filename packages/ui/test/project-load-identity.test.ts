@@ -10,7 +10,7 @@
  * Guardar pide destino y el archivo de antes queda intacto.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createEmptyProject, serializeProject } from '@orbit/core';
 import { answerConfirms } from './confirm-answer';
 import { toastTexts } from './toast-view';
@@ -150,6 +150,12 @@ function conTitulo(r: Rig, titulo: string) {
   p.meta.title = titulo;
   return p;
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('BUG 019: recuperar un autosave no hereda la ruta del proyecto anterior', () => {
   it('la recuperación deja path: null y Guardar pide destino en vez de pisar A', async () => {

@@ -12,7 +12,7 @@
  * - y el cableado, leído del código fuente de verdad.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AUTOTUNE_SCALES,
   createEmptyProject,
@@ -36,6 +36,12 @@ const doMenor = projectKeyFromDetection(0, 'minor', 'audio', 0.7);
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
 });
 
 describe('lo leído del beat se queda como la tonalidad del tema', () => {

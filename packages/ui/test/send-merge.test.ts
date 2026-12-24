@@ -26,7 +26,7 @@
 import { readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readSource, readText } from './read-source';
 
 async function rig() {
@@ -76,6 +76,12 @@ function sendOf(app: Awaited<ReturnType<typeof rig>>['app'], trackIndex: number,
   if (!send) throw new Error(`no hay send ${trackIndex}->${target}`);
   return send;
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('el código fuente del patch de SendMenu.tsx deriva mergeKey del patch', () => {
   it('despacha patchSend con mergeKey, no solo con label', () => {

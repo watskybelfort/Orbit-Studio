@@ -14,7 +14,7 @@
  * `run-export.test.ts`) y comprueba que, con una toma en curso, el stream NO
  * se toca — ni se llama a `track.stop()` ni cambia `listening`.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 /**
  * Mismo `rig()` —y el mismo costo— que `input-monitor-hot-unplug.test.ts`:
@@ -80,6 +80,12 @@ async function rig() {
 
   return { recorder, inputMonitor, track };
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('input-monitor: la guarda de "toma en curso" vive en la función', () => {
   afterEach(() => {

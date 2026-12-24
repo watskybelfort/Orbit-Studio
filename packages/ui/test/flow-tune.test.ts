@@ -7,7 +7,7 @@
  * mentira, como `tune-worker.test.ts`.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readSource } from './read-source';
 
 afterEach(() => {
@@ -27,6 +27,12 @@ async function rig() {
   app.store.replaceProject(core.createEmptyProject('Afinar'));
   return { core, app, ui, menu, flow };
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('Afinar al tema desde el menú', () => {
   it('se registra, y sin voz que afinar sigue activa y dice qué falta (C-22)', async () => {

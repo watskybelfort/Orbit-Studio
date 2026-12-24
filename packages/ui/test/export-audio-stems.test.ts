@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -50,6 +50,12 @@ function peak(bytes: Uint8Array): number {
   for (let i = 44; i < bytes.byteLength; i += 4) result = Math.max(result, Math.abs(view.getFloat32(i, true)));
   return result;
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('stems de audio de la playlist', () => {
   it('una voz sin canales del rack produce mezcla y stem audibles', async () => {

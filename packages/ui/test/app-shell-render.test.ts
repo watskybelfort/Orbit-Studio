@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const APP = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('App no repinta el shell con cada comando (auditoría 04-H1)', () => {
   it('no se suscribe al proyecto entero: solo al título', () => {

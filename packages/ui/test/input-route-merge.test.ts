@@ -21,7 +21,7 @@
  *   sí, aunque caigan en la misma ventana de fusión.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 async function rig() {
   vi.resetModules();
@@ -50,6 +50,12 @@ function declareRoute(
   store.dispatch({ type: 'addInputRoute', route });
   return route.id;
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('patchInputRoute funde ráfagas por ruta y por campo', () => {
   afterEach(() => {

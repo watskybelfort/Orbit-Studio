@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { toastView } from './toast-view';
 
 function deferred<T>() {
@@ -68,6 +68,12 @@ type Rig = Awaited<ReturnType<typeof rig>>;
 const snapshot = (r: Rig) => ({ json: r.core.serializeProject(r.store.project), version: r.store.version, history: [...r.store.history] });
 
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('BUG031: edición destructiva y afinación guardan solo en su sesión', () => {
   for (const kind of ['Normalizar', 'Afinado']) {

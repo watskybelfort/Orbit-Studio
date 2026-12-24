@@ -28,7 +28,7 @@
  *     están dentro de un bloque sujeto que se cierra DESPUÉS del dispatch.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { SampleRef } from '@orbit/core';
 import type { AudioEngine } from '@orbit/engine';
 import { readSource } from './read-source';
@@ -134,6 +134,12 @@ async function runOpLikeEditor(
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
 });
 
 describe('un collectSessionSamples en la ventana de una operación destructiva', () => {

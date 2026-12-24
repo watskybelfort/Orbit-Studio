@@ -12,7 +12,7 @@
  * toma se cortó ahí. Ver `handleStreamLost`/`handleDeviceChange` en
  * `state/input-monitor.ts`.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 /**
  * `rig()` (más abajo) hace `vi.resetModules()` y reimporta `../src/state/app`
@@ -99,6 +99,12 @@ async function rig() {
 
   return { recorder, inputMonitor, track, mediaDevices };
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('input-monitor: hot-unplug (track.onended)', () => {
   afterEach(() => {

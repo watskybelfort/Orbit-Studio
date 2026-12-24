@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import type { Project } from '@orbit/core';
 import type { ToKernel } from '@orbit/engine';
@@ -67,6 +67,12 @@ async function rig() {
 }
 
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('BUG056/031: rehidratación con store, AudioEngine y DSP reales', () => {
   it('abrir A y luego B con mismos IDs y distinto hash/ruta produce audio B', async () => {

@@ -10,7 +10,7 @@
  *   Antes el bucle se paraba, en silencio, hasta que se contestara.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { answerConfirms } from './confirm-answer';
 
 // Mismo motivo que en `input-monitor-hot-unplug.test.ts`: reimportar el grafo
@@ -62,6 +62,12 @@ async function rig(): Promise<Rig> {
   const mod = await import('../src/state/autosave');
   return { core, store, mod, confirm, autosave };
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('autosave: «Recuperar» no pisa el proyecto sin preguntar', () => {
   afterEach(() => {

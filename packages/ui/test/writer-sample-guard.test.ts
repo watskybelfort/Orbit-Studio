@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { toastView } from './toast-view';
 import type { SoundEntry } from '@orbit/sound-library';
 import type { ToKernel } from '@orbit/engine';
@@ -131,6 +131,12 @@ async function rig(guard: boolean) {
 }
 
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('BUG031: cada consumidor cancela dentro del decode real', () => {
   for (const writer of ['preview', 'import', 'loadIntoEngine', 'bounce', 'audio-edit', 'capture', 'recorder'] as const) {

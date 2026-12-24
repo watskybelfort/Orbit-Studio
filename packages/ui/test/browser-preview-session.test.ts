@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { SoundEntry } from '@orbit/sound-library';
 
 function deferred<T>() {
@@ -59,6 +59,12 @@ async function rig(stage: Stage = 'load', pin = true) {
 afterEach(() => {
   vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals();
   vi.doUnmock('../src/state/sample-gc');
+});
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
 });
 
 describe('BUG051: preview conserva audio hasta reproducir', () => {

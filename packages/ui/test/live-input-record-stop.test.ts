@@ -11,7 +11,7 @@
  * transición `playing → parado`, no el transporte real.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Mismo motivo que en `input-monitor-hot-unplug.test.ts`: reimportar el grafo
 // de state/app en cada test paga la transformación en frío, y con la máquina
@@ -70,6 +70,12 @@ async function rig(): Promise<Rig> {
     },
   };
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('grabación MIDI: la nota sostenida entra en la toma al dar Stop', () => {
   afterEach(() => {

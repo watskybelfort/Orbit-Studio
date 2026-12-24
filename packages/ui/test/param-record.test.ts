@@ -15,7 +15,7 @@
  * (así avanza `currentBeat()`, del que depende el muestreo).
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Clip } from '@orbit/core';
 
 async function importApp() {
@@ -95,6 +95,12 @@ function clipFor(
       c.target.channelId === channelId,
   );
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('grabación de movimientos de perillas: una pasada, un clip', () => {
   afterEach(() => {

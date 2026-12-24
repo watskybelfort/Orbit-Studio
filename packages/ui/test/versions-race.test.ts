@@ -11,7 +11,7 @@
  * Los avisos/busy tienen además un dueño común con guardado/restauración.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createProjectLoadRequests } from '../src/state/project-load-request';
 import { answerConfirms } from './confirm-answer';
 
@@ -107,6 +107,12 @@ async function rig({ deferBackups = false } = {}) {
 }
 
 type Rig = Awaited<ReturnType<typeof rig>>;
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('versions: una lectura lenta no pisa lo que se abrió después', () => {
   afterEach(() => {

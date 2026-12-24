@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { answerConfirms } from './confirm-answer';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -28,6 +28,12 @@ async function rig() {
   ];
   return { core, store, clipboard, files, clips, confirmAnswer };
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('BUG046: portapapeles ligado a la sesión del proyecto', () => {
   it.each([0, 1, 2])('Nuevo proyecto invalida referencias de clips de tipo %d antes de pegar', async (index) => {

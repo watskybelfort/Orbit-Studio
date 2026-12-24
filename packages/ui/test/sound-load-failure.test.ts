@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { SoundEntry } from '@orbit/sound-library';
 
 function deferred<T>() {
@@ -20,6 +20,12 @@ async function rig() {
 }
 
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('BUG052: un error de carga espera a todos los workers antes de soltar el lote', () => {
   it('no rechaza mientras otro worker sigue en vuelo, ni inicia trabajo nuevo tras el fallo', async () => {

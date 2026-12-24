@@ -14,7 +14,7 @@
  * respaldo— son las que se prueban aquí, una por ruta y por caso.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Mismo motivo que en `versions-race.test.ts`: reimportar el grafo de state/app
 // paga la transformación en frío y el primer import se pasa del default de 5 s
@@ -54,6 +54,12 @@ async function rig() {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
 });
 
 describe('el aviso de versiones lleva el motivo real del fallo', () => {

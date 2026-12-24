@@ -8,7 +8,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   isTuneWorkerResponse,
   runTuneWorker,
@@ -54,6 +54,12 @@ function voz(seconds = 1, hz = 225): Float32Array {
   }
   return x;
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('protocolo', () => {
   it('progreso por fases: monótono, pesado y con texto en español', () => {

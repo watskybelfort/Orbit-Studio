@@ -10,7 +10,7 @@
  * que llegar igual que en una toma en curso.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -60,6 +60,12 @@ async function rig() {
 
   return { recorder, inputMonitor, track };
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('input-monitor: hot-unplug durante la cuenta atrás', () => {
   afterEach(() => {

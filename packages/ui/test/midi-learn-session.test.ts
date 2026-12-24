@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ParamRef } from '@orbit/core';
 
 const volume: ParamRef = { kind: 'mixer', trackIndex: 1, param: 'volume' };
@@ -23,6 +23,12 @@ async function rig() {
 }
 
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('BUG053: el gesto MIDI pertenece a un mapeo y a una sesión', () => {
   it('reasignar volumen a pan separa dos gestos con undo/redo coherente dentro de 800ms', async () => {

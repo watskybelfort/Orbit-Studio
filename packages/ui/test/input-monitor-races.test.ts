@@ -3,7 +3,7 @@
  * decía una cosa y sonaba otra. Cada `it` nació reproducido en rojo sobre la
  * v3.23 (micro de mentira, sin AudioContext real).
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Mismo motivo que en `input-monitor-hot-unplug.test.ts`: reimportar el grafo
 // de state/app en cada test paga la transformación en frío.
@@ -69,6 +69,12 @@ async function rig() {
   const state = () => mod.useInputMonitorStore.getState();
   return { core, engine, store, mod, recorder, openings, settle, audible, state, setRoutes };
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('«Escucharme»: carreras del encendido', () => {
   afterEach(() => {

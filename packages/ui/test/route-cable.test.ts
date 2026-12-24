@@ -9,7 +9,7 @@
  * - Que el LED, la etiqueta de destino y los canales del Mixer estén cableados
  *   (lectura de la fuente, sin jsdom).
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createEmptyProject, setLocale } from '@orbit/core';
 import {
   beginCableDrag,
@@ -30,6 +30,12 @@ function fakeEl(attr: string | null): Element {
   const host = { getAttribute: (name: string) => (name === MIXER_INSERT_ATTR ? attr : null) };
   return { closest: () => (attr === null ? null : host) } as unknown as Element;
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('piezas puras', () => {
   it('mixerInsertOf lee el canal del ancestro marcado y rechaza basura', () => {

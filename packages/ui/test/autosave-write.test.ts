@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -51,6 +51,12 @@ async function rig() {
 
 const tick = () => vi.advanceTimersByTimeAsync(60_000);
 const settle = () => vi.advanceTimersByTimeAsync(0);
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('BUG024: autosave confirma la escritura antes de avanzar su checkpoint', () => {
   afterEach(() => {

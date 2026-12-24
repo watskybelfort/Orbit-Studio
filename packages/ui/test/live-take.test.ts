@@ -12,13 +12,19 @@
  * Que el lienzo la pinte se fija leyendo `Playlist.tsx`: el dibujo vive en un
  * `useCallback` que no se puede ejercitar sin canvas.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { framesToBeats, LIVE_PEAK_FRAMES, LivePeaks, liveTakeClips } from '../src/state/live-take';
 import { readSource } from './read-source';
 
 function block(value: number, length = 128): Float32Array {
   return new Float32Array(length).fill(value);
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('LivePeaks', () => {
   it('resume en una columna por LIVE_PEAK_FRAMES muestras, con mínimo y máximo', () => {

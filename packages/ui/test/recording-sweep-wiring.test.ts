@@ -18,7 +18,7 @@
  * archivo (nombres por contenido: la misma edición repetida).
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -69,6 +69,12 @@ async function rig() {
 function ref(id: string, path: string) {
   return { id, name: id, path, hash: id, duration: 1 };
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('sweepRecordingFiles: el contrato con el almacén', () => {
   it('con discard devuelve sent: true, la lista correcta y poda el libro', async () => {

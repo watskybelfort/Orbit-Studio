@@ -22,7 +22,7 @@
  *     usuario — la razón de por qué NO usa origin 'local'.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { SampleRef } from '@orbit/core';
 import type { AudioEngine } from '@orbit/engine';
 
@@ -52,6 +52,12 @@ function lastKeep(send: SendSpy): readonly string[] {
   const last = calls.at(-1)?.[0];
   return last && last.type === 'collectSamples' ? last.keep : [];
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('collectSessionSamples: flujo real de sesión', () => {
   afterEach(() => {

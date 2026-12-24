@@ -13,7 +13,7 @@
  * `autosave-recovery.test.ts`).
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { answerConfirms } from './confirm-answer';
 import { toastTexts } from './toast-view';
 
@@ -61,6 +61,12 @@ function invalido(core: typeof import('@orbit/core'), rompe: (d: Record<string, 
   rompe(data);
   return JSON.stringify(data);
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('abrir un .orbit inválido no deja la sesión a medias', () => {
   afterEach(() => {

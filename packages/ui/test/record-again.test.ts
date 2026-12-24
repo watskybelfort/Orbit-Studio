@@ -2,7 +2,7 @@
  * «Otra vez» (PRO-08) con el grabador real y un micro simulado: diez pulsaciones son
  * diez tomas en el mismo compás, y solo suena la última.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 async function rig() {
   vi.resetModules();
@@ -56,6 +56,12 @@ async function rig() {
     .sort((a, b) => (a.lane ?? 0) - (b.lane ?? 0));
   return { ...app, seek, recorder, useUiStore, phase, sing, settle, takes, stopped, opened: () => opened, files: () => files };
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('«Otra vez»', () => {
   afterEach(() => {

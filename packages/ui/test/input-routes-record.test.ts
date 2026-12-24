@@ -17,7 +17,7 @@
  * driver entregue de verdad ocho canales.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { toastView } from './toast-view';
 
 /** Un `MediaStream` de mentira que dice traer `channels` entradas. */
@@ -93,6 +93,12 @@ function declareRoutes(
   }
   return ids;
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('dos entradas armadas, dos tomas', () => {
   afterEach(() => {

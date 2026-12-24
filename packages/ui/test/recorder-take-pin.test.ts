@@ -24,7 +24,7 @@
  * misma grabación con `pinSample` neutralizado se lleva el audio por delante.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AudioEngine } from '@orbit/engine';
 import { readSource } from './read-source';
 
@@ -217,6 +217,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   vi.doUnmock('../src/state/sample-gc');
+  vi.resetModules();
+});
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
   vi.resetModules();
 });
 

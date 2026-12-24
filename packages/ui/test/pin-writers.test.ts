@@ -27,7 +27,7 @@
  * salvaba el audio.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { toastView } from './toast-view';
 import type { AudioEngine } from '@orbit/engine';
 import type { SoundEntry } from '@orbit/sound-library';
@@ -194,6 +194,12 @@ function clipDePatron(
   });
   return id;
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('un collectSessionSamples en la ventana de un consolidado', () => {
   it('con la sujeción, el consolidado sobrevive y el clip nuevo suena', async () => {

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { toastView } from './toast-view';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -85,6 +85,12 @@ async function start(r: Rig, channels = [0, 4]) {
 function snapshot(r: Rig) {
   return { json: r.core.serializeProject(r.store.project), version: r.store.version, history: [...r.store.history] };
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('BUG031: las tomas del grabador conservan su sesión de origen', () => {
   afterEach(() => {

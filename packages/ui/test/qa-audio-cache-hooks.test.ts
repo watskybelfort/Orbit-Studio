@@ -15,7 +15,7 @@
  * una copia ni una re-implementación.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 /**
  * El stub mínimo con el que `run-export.test.ts` ya importa `state/app.ts` de
@@ -34,6 +34,12 @@ function stubWindow(): void {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.resetModules();
+});
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
   vi.resetModules();
 });
 

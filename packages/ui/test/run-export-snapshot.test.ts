@@ -13,7 +13,7 @@
  * de codificar el `.mid`— y exige que el `.mid` siga diciendo 140.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Mismo motivo que en `input-monitor-hot-unplug.test.ts`: reimportar el grafo
 // de state/app en cada test paga la transformación en frío, y con la máquina
@@ -113,6 +113,12 @@ async function rig(): Promise<Rig> {
     },
   };
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('runExport: la foto del proyecto manda en TODO el export', () => {
   afterEach(() => {

@@ -8,7 +8,7 @@
  * prueba el CAMINO DE DATOS, el mismo rig que `input-routes-record.test.ts`.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 function fakeStream(channels: number): MediaStream {
   const track = {
@@ -54,6 +54,12 @@ function autotuneOnInput(core: typeof import('@orbit/core'), store: import('@orb
     slot: { id: 'at-in', kind: 'autotune', enabled: true, mix: 1, params: core.defaultEffectParams('autotune') },
   });
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('toma impresa', () => {
   afterEach(() => {

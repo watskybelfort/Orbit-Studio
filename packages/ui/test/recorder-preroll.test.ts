@@ -1,6 +1,6 @@
 import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readSource } from './read-source';
 
 async function rig() {
@@ -50,6 +50,12 @@ async function rig() {
 }
 
 afterEach(() => {vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals();});
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('057: preroll espera el primer acuse de reproducción', () => {
   it.each([0, 46])('primer medidor a %sms inicia la grabación al llegar al objetivo', async delay => {

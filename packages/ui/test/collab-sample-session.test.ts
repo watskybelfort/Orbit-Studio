@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CollabSession } from '@orbit/collab';
 import type { SampleRef } from '@orbit/core';
 import type { ToKernel } from '@orbit/engine';
@@ -79,6 +79,12 @@ async function rig(stage: 'read' | 'decode' = 'read') {
 afterEach(() => {
   for (const session of sessions.splice(0)) session.destroy();
   vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals();
+});
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
 });
 
 describe('BUG032: una sincronización retirada no publica sobre la nueva', () => {

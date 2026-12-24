@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { ROLL_KEYS } from '../src/editors/pianoroll/roll-keys';
 import { isModalOpen, shouldForwardDetachedKey, trackAltClick } from '../src/hooks/shortcut-space';
 
@@ -20,6 +20,12 @@ const el = (tagName: string, attrs: Record<string, string> = {}, parentElement: 
   tagName,
   parentElement,
   getAttribute: (name: string) => attrs[name] ?? null,
+});
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
 });
 
 describe('H8: teclas de una ventana desacoplada', () => {

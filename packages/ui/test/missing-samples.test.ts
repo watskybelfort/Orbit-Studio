@@ -3,7 +3,7 @@
  * recuperar sin recargar. Antes `rehydrateSamples()` devolvía la lista y las
  * cuatro puertas que abren un proyecto la tiraban.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Project, SampleRef } from '@orbit/core';
 import { readSource } from './read-source';
 
@@ -59,6 +59,12 @@ async function rig() {
   const faltan = () => Object.keys(missing.useMissingSamples.getState().refs).sort();
   return { core, app, load, missing, toasts, disk, findAudios, abrir, avisos, faltan };
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('abrir un proyecto cuyos audios no están', () => {
   it('avisa con cuántos y cuáles, y el aviso no se va solo', async () => {

@@ -4,7 +4,7 @@
  * Con la preferencia apagada, o con una pista pedida, como siempre.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { SoundEntry } from '@orbit/sound-library';
 
 afterEach(() => {
@@ -36,6 +36,12 @@ async function rig(autoRoute: boolean) {
 
 const newChannels = (app: Awaited<ReturnType<typeof rig>>['app']) =>
   app.store.project.channelOrder.map((id) => app.store.project.channels[id]!);
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('Browser → rack con «Cada canal a su insert» (C-10)', () => {
   it('encendido: cada canal nuevo a su pista libre, todo en un deshacer', async () => {

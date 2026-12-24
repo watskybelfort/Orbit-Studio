@@ -10,7 +10,7 @@
  * - el reparto del medidor de afinación (un solo camino: `app.ts`);
  * - el glosario y la paleta.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AUTOTUNE_PRESETS,
   EFFECT_PARAMS,
@@ -74,6 +74,12 @@ function project(): Project {
   p.key = { root: 2, scale: 'Menor natural', source: 'manual' };
   return p;
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 // ── El interruptor del menú de grabar ───────────────────────────────────────
 

@@ -3,7 +3,7 @@
  * pasos puestos no tocan ni una nota, y se deshacen de una vez.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { SoundEntry } from '@orbit/sound-library';
 
 afterEach(() => {
@@ -53,6 +53,12 @@ async function rig() {
 
 /** Lo que aún estuviera leyéndose tiene tiempo de llegar, y de estropearlo. */
 const settled = () => new Promise((done) => setTimeout(done, 60));
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('probar sonidos en un canal', () => {
   it('veinte seguidos: las notas, intactas; un solo deshacer vuelve al primero', async () => {

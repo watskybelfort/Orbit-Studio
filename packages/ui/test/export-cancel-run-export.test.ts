@@ -24,7 +24,7 @@
  *   "Repetir" no debe apuntar a algo que nunca terminó.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const renderStemsSpy = vi.fn();
 vi.mock('@orbit/engine', async () => {
@@ -151,6 +151,12 @@ async function rig(): Promise<Rig> {
     },
   };
 }
+
+// La primera carga de la app, en frío, cuesta segundos: fuera del cronómetro de la primera prueba.
+beforeAll(async () => {
+  await import('../src/state/app');
+  vi.resetModules();
+});
 
 describe('cancelar un export: entre lotes de stems', () => {
   afterEach(() => {
