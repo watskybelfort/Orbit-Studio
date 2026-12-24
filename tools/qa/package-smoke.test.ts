@@ -9,6 +9,7 @@ const roots: string[] = [];
 const prefix = resolve(tmpdir(), 'orbit-package-smoke-');
 const script = readFileSync(new URL('./package-smoke.mjs', import.meta.url));
 const inventario = readFileSync(new URL('../instalador/inventario.mjs', import.meta.url));
+const nsisDirecto = readFileSync(new URL('../instalador/nsis-directo.mjs', import.meta.url));
 const reglas = readFileSync(new URL('../../apps/desktop/instalador/ventana/Inventario.cs', import.meta.url));
 const manifest = { version: '1.0.0', entries: [{ id: 'kick', file: 'drums/kick.wav', name: 'Kick' }] };
 
@@ -37,6 +38,7 @@ function fixture() {
   const executable = join(root, 'tools/qa/package-smoke.mjs');
   put(executable, script);
   put(join(root, 'tools/instalador/inventario.mjs'), inventario);
+  put(join(root, 'tools/instalador/nsis-directo.mjs'), nsisDirecto);
   put(join(root, 'apps/desktop/instalador/ventana/Inventario.cs'), reglas);
   for (const dir of [source, pack]) {
     put(join(dir, 'manifest.json'), JSON.stringify(manifest));
