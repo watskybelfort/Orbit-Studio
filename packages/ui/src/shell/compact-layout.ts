@@ -68,9 +68,11 @@ export function autoUiScale(suggested: number, win: WindowSize | null): number {
  */
 export const BAR_BREAKPOINTS = {
   /** La búsqueda, solo lupa. */
-  search: 1600,
+  search: 1720,
+  /** La tonalidad, acortada, y los separadores más juntos. */
+  key: 1560,
   /** Los editores, solo icono; la tonalidad, en el cuadro del tempo. */
-  editors: 1400,
+  editors: 1436,
   /** Exportar, solo icono. */
   export: 1280,
   /** El compás, también en el cuadro. */

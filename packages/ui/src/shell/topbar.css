@@ -474,7 +474,7 @@
   }
 
   /* ── Al estrechar ── */
-  @container barra (max-width: 1600px) {
+  @container barra (max-width: 1720px) {
     .tb-search > :is(span, kbd) {
       display: none;
     }
@@ -487,7 +487,20 @@
     }
   }
 
-  @container barra (max-width: 1400px) {
+  /* Aquí va todo con su letra, y una tonalidad larga sacaba el metrónomo de la cápsula. Su globo la dice entera. */
+  @container barra (max-width: 1560px) {
+    .tb-key {
+      max-width: 72px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tb-capsule > hr {
+      margin: 0;
+    }
+  }
+
+  @container barra (max-width: 1436px) {
     .tb-editors > .o-seg .o-seg__text,
     .tb-key {
       display: none;
