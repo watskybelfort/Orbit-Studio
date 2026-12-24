@@ -16,7 +16,7 @@
  * y la nota siguiente nace doblada — un bug mudo, no una excepción.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 /** Los 3 bytes de un pitch bend MIDI de fábrica, canal 1, bipolar -1..1. */
 function pitchBendBytes(value: number): Uint8Array {
@@ -101,6 +101,11 @@ async function nextFrame(): Promise<void> {
 }
 
 describe('la rueda de tono: motor en cada mensaje, proyecto una vez por frame', () => {
+  // Cargar la app en frío cuesta segundos y no es lo que se prueba: fuera del cronómetro de la primera.
+  beforeAll(async () => {
+    await import('../src/state/app');
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();

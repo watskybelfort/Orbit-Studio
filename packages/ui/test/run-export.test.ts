@@ -18,7 +18,7 @@
  *   vez de devolver la canción entera diciendo que exportó la selección.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ExportOptions, RunExportConfig } from '../src/export/run-export';
 
 /**
@@ -165,6 +165,11 @@ async function rig(): Promise<Rig> {
 }
 
 describe('runExport: orquestación de render, corte y formatos', () => {
+  // Cargar la app en frío cuesta segundos y no es lo que se prueba: fuera del cronómetro de la primera.
+  beforeAll(async () => {
+    await import('../src/export/run-export');
+  });
+
   afterEach(() => {
     renderStemsSpy.mockClear();
     failStemIndex = null;

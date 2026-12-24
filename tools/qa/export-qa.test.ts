@@ -80,7 +80,10 @@ it('el export headless produce un WAV válido a -14 LUFS', async () => {
   expect(Math.abs(finalLufs - -14)).toBeLessThan(0.5);
 
   const stem = renderStems(compiled, [0]).results.get(0);
-  expect(stem && stem.left.length).toBe(mix.left.length);
+  // En crudo, el stem mide unas muestras más: va sin el limitador del Master y no lleva su anticipo. Exportar lo
+  // iguala al largo de la mezcla (`fitLength`, en run-export).
+  expect(stem).toBeDefined();
+  expect(Math.abs(stem!.left.length - mix.left.length)).toBeLessThan(128);
 
   console.log(
     `EXPORT QA OK → ${out} · ${wav.length} bytes · ${dur.toFixed(2)} s · ` +
