@@ -19,6 +19,7 @@
  */
 
 import { beginDrag, dragBy, dragPosition, isFactoryClick, isFine, type DragRule, type DragState } from './drag-value';
+import type { Pacer } from './live-pacer';
 import { capturePointer } from './pointer';
 
 /** Lo que se usa del documento para esconder el puntero. */
@@ -75,6 +76,9 @@ export interface GestureHistory {
   endGesture(): unknown;
 }
 
+/** Sin freno: cada movimiento, en el acto. */
+const AT_ONCE: Pacer = { offer: (run) => run(), flush: () => undefined };
+
 /** Píxeles que hay que mover para esconder el puntero: un clic que tiembla no es un arrastre. */
 const LOCK_AFTER_PX = 3;
 
@@ -113,6 +117,8 @@ export class DragGesture<E extends DragPointerEvent = DragPointerEvent> {
     private readonly handlers: () => DragHandlers<E>,
     /** Cuántos px de la página vale uno de `movementY` (que viene en px de pantalla). */
     private readonly pixelsPerMovement: () => number = () => 1,
+    /** A qué ritmo llegan los valores a `move`; el recorrido se cuenta siempre entero. */
+    private readonly pacer: Pacer = AT_ONCE,
   ) {}
 
   /** ¿Hay un arrastre en curso? */
@@ -173,7 +179,8 @@ export class DragGesture<E extends DragPointerEvent = DragPointerEvent> {
       }
     }
     drag.state = dragBy(drag.state, up, fine, rule);
-    h.move(dragPosition(drag.state, fine, rule));
+    const position = dragPosition(drag.state, fine, rule);
+    this.pacer.offer(() => this.handlers().move(position));
     if (drag.lock === 'free' && e.pointerType === 'mouse' && rule.axis !== 'x' && Math.abs(at - drag.startY) >= LOCK_AFTER_PX) this.askLock(drag);
   };
 
@@ -207,6 +214,7 @@ export class DragGesture<E extends DragPointerEvent = DragPointerEvent> {
     const drag = this.drag;
     if (!drag) return false;
     this.drag = null;
+    this.pacer.flush();
     const doc = drag.el.ownerDocument;
     doc?.removeEventListener('pointerlockchange', this.onLockChange);
     if (doc && doc.pointerLockElement === drag.el) doc.exitPointerLock();

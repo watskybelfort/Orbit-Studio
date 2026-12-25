@@ -25,6 +25,7 @@ import {
   toggleMaximizeWindow,
 } from '../state/window-actions';
 import { useFrontFx } from '../plugin-window/window-store';
+import { livePacer } from '../widgets/live-pacer';
 import { capturePointer } from '../widgets/pointer';
 import { DetachedWindow } from './DetachedWindow';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -194,6 +195,7 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
   const fillsWorkspace = !isDetached && !maximized && area !== null && isMaximizedBox(box, area);
 
   const drag = useRef<DragState | null>(null);
+  const [pacer] = useState(livePacer);
   /** Última zona bajo el puntero; el `pointerup` la aplica si sigue vigente. */
   const snapSide = useRef<SnapZone | null>(null);
   /** Posición del último pointerdown en la cabecera, para filtrar el doble clic. */
@@ -263,20 +265,22 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
           isDetached ? null : area,
           { w: minW, h: minH },
         );
-        resizeWindow(id, next.w, next.h);
+        // Estirar recoloca el editor entero: a la velocidad a la que se ve, y no más.
+        pacer.offer(() => resizeWindow(id, next.w, next.h));
       }
     },
-    [id, moveWindow, resizeWindow, minW, minH, area, isDetached, showPreview],
+    [pacer, id, moveWindow, resizeWindow, minW, minH, area, isDetached, showPreview],
   );
 
   /** Descarta el gesto sin aplicar acople (cancelación del sistema). */
   const cancelGesture = useCallback(() => {
+    pacer.flush();
     drag.current = null;
     snapSide.current = null;
     release.current?.();
     release.current = null;
     setPreview(null);
-  }, []);
+  }, [pacer]);
 
   /**
    * Fin normal del gesto: si el arrastre terminó en una franja de acople,
@@ -304,6 +308,7 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
           )
           : null;
       }
+      pacer.flush();
       drag.current = null;
       snapSide.current = null;
       release.current?.();
@@ -314,7 +319,7 @@ export function InternalWindow({ id, title, children, minW = 320, minH = 200 }: 
         else tileWindow(id, side, area, { w: minW, h: minH });
       }
     },
-    [id, area, minW, minH],
+    [pacer, id, area, minW, minH],
   );
 
   /**
