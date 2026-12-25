@@ -27,11 +27,17 @@
   :where(html[data-style='soft']) .popup:where(.iw, dialog) {
     background: var(--window);
     backdrop-filter: none;
+  }
+
+  :where(html[data-style='soft']) dialog.popup {
     corner-shape: var(--corner);
   }
 
+  /* Las ventanas, con la esquina redonda: recortan lo que llevan dentro, y con la curva la
+     gráfica necesita una máscara del tamaño de la ventana en cada cuadro. Al abrir una se
+     quedaba en 80 cuadros por segundo de 240. A este radio no se distingue. */
   :where(html[data-style='soft']) .iw {
-    border-radius: calc(var(--r-xl) * var(--ck));
+    border-radius: var(--r-xl);
   }
 
   :where(html[data-style='soft']) .iw-is-max {

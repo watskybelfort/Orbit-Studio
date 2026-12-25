@@ -7,6 +7,9 @@
      la entrada, o volver a abrirla a mitad de la salida, sigue desde donde iba.
    - En reposo no queda ningún `translate`: uno fijo, aunque valga 0, descoloca lo
      que vaya en `position: fixed` dentro.
+   - La sombra no se anima: al traer una ventana al frente cambian dos a la vez, y pintar
+     en cada cuadro un desenfoque de 64 px alrededor de media pantalla bajaba de 240 a 80
+     cuadros por segundo.
    - «Clásico» no se mueve, y con el movimiento apagado manda el `none !important`
      de `base.css` y `tokens.css`. */
 
@@ -14,9 +17,7 @@
   html[data-style='soft'] .iw {
     transition:
       translate var(--t-move) var(--spring-move),
-      opacity var(--t-fade) linear,
-      box-shadow var(--motion-base) var(--ease-soft),
-      border-color var(--motion-base) var(--ease-soft);
+      opacity var(--t-fade) linear;
   }
 
   @starting-style {

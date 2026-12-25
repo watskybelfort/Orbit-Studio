@@ -17,6 +17,11 @@ describe('el movimiento de una ventana, escrito', () => {
     expect(out.replace(/transition:[^;]*;/, '').trim()).toBe('opacity: 0;');
   });
 
+  it('la sombra no se anima y la esquina es redonda: lo demás baja de 240 a 80 cuadros por segundo', () => {
+    expect(css).not.toMatch(/box-shadow|border-color/);
+    expect(plain('theme/material.css')).not.toMatch(/\.iw[^{}]*\{[^}]*corner-shape/);
+  });
+
   it('nunca con escala ni con @keyframes: los editores miden su lienzo en cada gesto', () => {
     expect(css).not.toMatch(/\bscale\b|\btransform\b|@keyframes|\banimation\b|will-change/);
   });
