@@ -276,7 +276,10 @@ describe('cableado en el main (lectura del código)', () => {
 
   it('se enseña ya con su estado, en un solo sitio, y nunca en una copia sin ventana', () => {
     expect(show).toMatch(/if \(!qa\.offscreen\) \{[^}]*initial\.maximize\) win\.maximize\(\);[^}]*win\.show\(\);\s*\}/);
-    expect(create.match(/win\.(show|showInactive|maximize)\(\)/g)).toHaveLength(2);
+    expect(create.match(/win\.(show|maximize)\(\)/g)).toHaveLength(2);
+    // La única otra vía es la de medir la gráfica: fuera de todos los monitores y sin coger el foco.
+    expect(create.match(/win\.showInactive\(\)/g)).toHaveLength(1);
+    expect(show).toContain('else if (qa.gpu) win.showInactive();');
     expect(create).toContain('if (!qa.offscreen) hideBootLogo = showBootLogo(');
   });
 
