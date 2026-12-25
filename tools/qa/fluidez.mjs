@@ -5,6 +5,7 @@
 //   node tools/qa/fluidez.mjs 1 --solo raton       solo los que casen con eso
 //   node tools/qa/fluidez.mjs 1 --perfil sonando   y además qué funciones se llevan el tiempo
 //   node tools/qa/fluidez.mjs 1 --traza abrir      lo mismo con lo que no es JavaScript: pintar, colocar, gráfica
+//   node tools/qa/fluidez.mjs 1 --ritmo 60         el ratón a 60 pasos por segundo, y no a 240
 //   node tools/qa/fluidez.mjs 1 --tema dark        (si no, acrílico)
 //   node tools/qa/fluidez.mjs 1 --antes "<JS>"      cambia algo antes de medir, para aislar una causa
 //
@@ -71,10 +72,16 @@ const ratio = await ev(`new Promise(r=>{addEventListener('mousemove',e=>r(400/e.
 });
 const mouse = (type, x, y, extra = {}) => send('Input.dispatchMouseEvent', { type, x: x * ratio, y: y * ratio, button: 'none', ...extra });
 const box = (sel, nth = 0) => ev(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(sel)})].filter(e=>e.getBoundingClientRect().width>0)[${nth}];if(!e)return null;const r=e.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}})()`);
-/** Mueve el puntero a unos 60 pasos por segundo. */
+/** Mueve el puntero al ritmo de un ratón de verdad: una vez por fotograma del monitor. */
+const pace = 1000 / Number(opt('--ritmo') ?? 240);
 const sweep = async (ms, at, extra) => {
   const t0 = performance.now();
-  for (let t = 0; t < ms; t = performance.now() - t0) { const [x, y] = at(t / ms); await mouse('mouseMoved', x, y, extra); await sleep(Math.max(0, 16 - ((performance.now() - t0) % 16))); }
+  for (let next = 0; next < ms; next = Math.max(next + pace, performance.now() - t0)) {
+    // setTimeout no baja de 15 ms en Windows: la espera corta va cediendo el turno.
+    while (performance.now() - t0 < next) await new Promise((r) => setImmediate(r));
+    const [x, y] = at(next / ms);
+    await mouse('mouseMoved', x, y, extra);
+  }
 };
 const play = (on) => ev(`(()=>{const p=__orbitUi.getState().playing;if(p!==${on})dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true}))})()`);
 const zigzag = (r, lines = 6) => (k) => { const row = Math.floor(k * lines); const f = k * lines - row; return [r.x + r.w * (row % 2 ? 1 - f : f), r.y + (r.h * (row + 0.5)) / lines]; };
