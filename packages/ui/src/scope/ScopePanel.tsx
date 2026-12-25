@@ -10,6 +10,7 @@
  * llega el audio en vez de sobre un archivo terminado.
  */
 
+import { liveSlot } from '../editors/canvas/sleepy-loop';
 import { useEffect, useRef } from 'react';
 import { formatUnit, tr } from '@orbit/core';
 import { engine, ensureAudioReady } from '../state/app';
@@ -84,8 +85,11 @@ export function ScopePanel() {
     /** Firma de lo pintado: si no cambia y el espectro no se mueve, no se repinta. */
     let shown = '';
 
+    let slot = -1;
     const drawLoop = (now: number) => {
       raf = requestAnimationFrame(drawLoop);
+      if (liveSlot(now) === slot) return;
+      slot = liveSlot(now);
       const dt = lastTime < 0 ? SPECTRUM_REF_FRAME_MS : Math.min(250, now - lastTime);
       lastTime = now;
       const canvas = canvasRef.current;

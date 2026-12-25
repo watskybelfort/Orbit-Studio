@@ -56,6 +56,20 @@ describe('sleepyLoop', () => {
     expect(draws).toBe(4 + 2 * QUIET_FRAMES);
   });
 
+  it('en un monitor de 240 Hz pinta unas 70 veces por segundo, y a 60 Hz ni una menos', () => {
+    const perSecond = (hz: number): number => {
+      let draws = 0;
+      let next: ((now: number) => void) | null = null;
+      const view: FrameView = { requestAnimationFrame: (cb) => ((next = cb), 1), cancelAnimationFrame: () => undefined };
+      sleepyLoop(() => view, () => (draws++, true)).wake();
+      for (let i = 1; i <= hz; i++) next!((i * 1000) / hz);
+      return draws;
+    };
+    expect(perSecond(60)).toBe(60);
+    expect(perSecond(240)).toBeGreaterThan(60);
+    expect(perSecond(240)).toBeLessThan(75);
+  });
+
   it('despertarlo despierto no pide dos cuadros a la vez', () => {
     const { view, run, asked } = fakeView();
     const loop = sleepyLoop(() => view, () => true);
