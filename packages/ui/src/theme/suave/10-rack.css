@@ -217,20 +217,20 @@ html[data-style='soft'] .rack-columns__mix {
   margin-left: calc(var(--rack-gap) / -2);
 }
 
-/* Con 32 pasos o más: la barra, los filtros y las carpetas se quedan a lo ancho de lo que se ve. */
+/* Con 32 pasos o más: la barra, los filtros y las carpetas se quedan a lo ancho de lo que se ve (`usePinnedLead`). */
 html[data-style='soft'] .rack[data-pinned] .rack-head,
 html[data-style='soft'] .rack[data-pinned] .rack-filters,
 html[data-style='soft'] .rack[data-pinned] .rack-addrow {
   position: sticky;
   left: 0;
   box-sizing: border-box;
-  width: var(--rack-view);
+  width: 100cqw;
 }
 
 html[data-style='soft'] .rack[data-pinned] .rack-group-head {
   position: sticky;
   left: 10px;
-  width: calc(var(--rack-view) - 20px);
+  width: calc(100cqw - 20px);
 }
 
 html[data-style='soft'] .rack[data-pinned] .rack-columns__lead {
