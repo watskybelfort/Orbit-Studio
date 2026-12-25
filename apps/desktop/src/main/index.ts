@@ -107,6 +107,8 @@ if (debugPort) {
 }
 // QA en paralelo: instancias sin ventana y con su propio puente (qa-instance.ts).
 const qa = qaInstance(process.env, app.isPackaged);
+/** Por debajo de cualquier monitor: ahí se pinta con la gráfica sin que nadie lo vea. */
+const QA_BELOW = 9000;
 if (qa.offscreen) {
   silenceNativeUi({ dialog, shell }, join(app.getPath('userData'), 'qa-archivos'), (line) => console.warn(line));
 }
@@ -765,9 +767,10 @@ function createWindow(): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       additionalArguments: localeArgs(locale),
-      ...(qa.offscreen ? { offscreen: true } : {}),
+      ...(qa.offscreen && !qa.gpu ? { offscreen: true } : {}),
     },
-    ...(qa.offscreen ? { x: 0, y: 0, ...qa.offscreen } : {}),
+    ...(qa.offscreen ? { x: 0, y: qa.gpu ? QA_BELOW : 0, ...qa.offscreen } : {}),
+    ...(qa.gpu ? { skipTaskbar: true, focusable: false } : {}),
   });
 
   // Ventanas desacopladas: el renderer hace window.open('') y porta el editor
@@ -1092,7 +1095,7 @@ function createWindow(): BrowserWindow {
       if (initial.fullScreen) win.setFullScreen(true);
       else if (initial.maximize) win.maximize();
       if (!win.isVisible()) win.show();
-    }
+    } else if (qa.gpu) win.showInactive();
     mainLog.write('info', '[main] ventana lista');
     // Este tamaño ya es el definitivo. El renderer lo espera para medir su
     // escritorio y para poner su logo justo encima de este.

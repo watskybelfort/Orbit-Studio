@@ -41,7 +41,7 @@ const hardStop = setTimeout(() => { console.error('TIEMPO AGOTADO (100 s)'); pro
 // ── CDP ──────────────────────────────────────────────────────────────────────
 const pages = async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter((t) => t.type === 'page');
 const targets = await pages();
-const page = targets.find((t) => /^http:\/\/(localhost|127\.0\.0\.1):/.test(t.url));
+const page = targets.find((t) => /^(http:\/\/(localhost|127\.0\.0\.1):|file:)/.test(t.url));
 if (!page) { console.error('Sin página del renderer', targets.map((t) => t.url)); process.exit(1); }
 let cdp = null;
 let seq = 1; const waiting = new Map(); const logs = [];

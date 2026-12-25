@@ -7,6 +7,8 @@
  * esconder la ventana ni mover el puente en la app instalada.
  *
  *   ORBIT_OFFSCREEN=1920x1080   sin ventana, con ese tamaño de contenido
+ *   ORBIT_QA_GRAFICA=1          además, una ventana de verdad (acrílico, gráfica y los
+ *                               hercios del monitor) fuera de todos los monitores
  *   ORBIT_BRIDGE_PORT=7861      el puente de Claude en otro puerto (con
  *                               ORBIT_BRIDGE_INFO para no pisar bridge.json)
  *
@@ -25,11 +27,13 @@ import { basename, isAbsolute, join } from 'node:path';
 export interface QaInstance {
   /** Tamaño del contenido sin ventana, o null si la ventana se enseña. */
   offscreen: { width: number; height: number } | null;
+  /** Con `offscreen`: ventana de verdad, colocada donde ningún monitor la enseña. */
+  gpu: boolean;
   /** Puerto del puente de Claude, o null para el de siempre. */
   bridgePort: number | null;
 }
 
-const NORMAL: QaInstance = { offscreen: null, bridgePort: null };
+const NORMAL: QaInstance = { offscreen: null, gpu: false, bridgePort: null };
 
 /** El mismo suelo que `minWidth`/`minHeight` de la ventana principal. */
 const MIN = { width: 960, height: 600 };
@@ -52,7 +56,8 @@ export function parseBridgePort(value: string | undefined): number | null {
 
 export function qaInstance(env: Record<string, string | undefined>, packaged: boolean): QaInstance {
   if (packaged) return NORMAL;
-  return { offscreen: parseOffscreen(env['ORBIT_OFFSCREEN']), bridgePort: parseBridgePort(env['ORBIT_BRIDGE_PORT']) };
+  const offscreen = parseOffscreen(env['ORBIT_OFFSCREEN']);
+  return { offscreen, gpu: offscreen !== null && env['ORBIT_QA_GRAFICA'] === '1', bridgePort: parseBridgePort(env['ORBIT_BRIDGE_PORT']) };
 }
 
 // ─── Nada nativo en pantalla ─────────────────────────────────────────────────

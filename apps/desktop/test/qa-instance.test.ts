@@ -7,12 +7,18 @@ import { messageAnswer, openAnswer, parseBridgePort, parseOffscreen, qaInstance,
 describe('instancias de QA sin ventana', () => {
   it('empaquetada ignora las variables: nadie esconde la ventana ni mueve el puente', () => {
     const env = { ORBIT_OFFSCREEN: '1920x1080', ORBIT_BRIDGE_PORT: '7861' };
-    expect(qaInstance(env, true)).toEqual({ offscreen: null, bridgePort: null });
-    expect(qaInstance(env, false)).toEqual({ offscreen: { width: 1920, height: 1080 }, bridgePort: 7861 });
+    expect(qaInstance(env, true)).toEqual({ offscreen: null, gpu: false, bridgePort: null });
+    expect(qaInstance(env, false)).toEqual({ offscreen: { width: 1920, height: 1080 }, gpu: false, bridgePort: 7861 });
   });
 
   it('sin variables es la instancia de siempre', () => {
-    expect(qaInstance({}, false)).toEqual({ offscreen: null, bridgePort: null });
+    expect(qaInstance({}, false)).toEqual({ offscreen: null, gpu: false, bridgePort: null });
+  });
+
+  it('la ventana de verdad para medir la gráfica solo existe junto al modo de prueba', () => {
+    expect(qaInstance({ ORBIT_QA_GRAFICA: '1' }, false).gpu).toBe(false);
+    expect(qaInstance({ ORBIT_QA_GRAFICA: '1', ORBIT_OFFSCREEN: '1' }, true).gpu).toBe(false);
+    expect(qaInstance({ ORBIT_QA_GRAFICA: '1', ORBIT_OFFSCREEN: '1' }, false).gpu).toBe(true);
   });
 
   it('lee el tamaño y respeta el mínimo de la ventana', () => {
@@ -79,6 +85,6 @@ describe('sin ventana no asoma nada de Windows', () => {
     expect(main).not.toMatch(/\.popup\(|new Notification\(|new Tray\(/);
     // Cada ventana que crea el main tiene en cuenta el modo sin ventana.
     const creadas = (main.match(/new BrowserWindow\(|overrideBrowserWindowOptions:/g) ?? []).length;
-    expect((main.match(/qa\.offscreen \? \{ (offscreen: true|show: false)/g) ?? []).length).toBe(creadas);
+    expect((main.match(/qa\.offscreen(?: && !qa\.gpu)? \? \{ (offscreen: true|show: false)/g) ?? []).length).toBe(creadas);
   });
 });
