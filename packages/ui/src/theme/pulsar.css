@@ -6,6 +6,9 @@
    si pinta el suyo con `background-color`: con `background` la borra, y entonces trae
    su propio `:active`.
 
+   - Al señalar, el control se enciende en el acto; el fundido queda para cuando el
+     puntero se va. Fundir también la entrada pintaba la barra en cada cuadro del
+     monitor mientras el ratón pasaba por encima.
    - Las filas de una lista no animan el puntero: al recorrerla se cruzan decenas.
    - Lo que ya está encendido o lleno se oscurece, en vez de aclararse.
    - La escala, solo en botones sueltos: ni filas, ni pestañas, ni pasos, ni celdas.
@@ -37,11 +40,7 @@
     background-image: linear-gradient(var(--press), var(--press));
     transition:
       --press var(--t-press) var(--spring-press),
-      scale var(--t-press) var(--spring-press),
-      background-color var(--t-fade) linear,
-      border-color var(--t-fade) linear,
-      box-shadow var(--t-fade) linear,
-      color var(--t-fade) linear;
+      scale var(--t-press) var(--spring-press);
   }
 
   /* Filas de lista y de menú. */
@@ -74,12 +73,37 @@
     transition: --press var(--t-press) var(--spring-press);
   }
 
-  /* Un botón dentro de una fila se tiñe él, y no la fila. */
-  :where(html[data-style='soft']) :active:where(
-      :not(:disabled, [aria-disabled='true'], :has(button:active, select:active, [role='slider']:active))
-    ) {
+  :where(html[data-style='soft']) :active:where(:not(:disabled, [aria-disabled='true'])) {
     --press: var(--press-ink);
     transition-duration: 0s;
+  }
+
+  /* Un botón dentro de una fila se tiñe él, y no la fila. El `:has()` va solo en las filas
+     que llevan botones: puesto en cualquier `:active`, cada clic recalculaba los estilos de
+     toda la app. Tampoco con los pasos: teñir y desteñir la fila entera animaba todo lo que
+     lleva dentro. */
+  :where(html[data-style='soft'])
+    :where(
+      .browser-entry,
+      .browser-cat-head,
+      .browser-menu-item,
+      .sc-row,
+      .hist-row,
+      .brs-row,
+      .nova-item,
+      .prisma-item,
+      .prisma-menu-item,
+      .fxc-row,
+      .fxc-item,
+      .rack-row,
+      .rack-name,
+      .pl-track,
+      .strip,
+      .midi-device,
+      .km-zone,
+      .palette-item
+    ):has(button:active, select:active, [role='slider']:active, [data-step]:active) {
+    --press: transparent;
   }
 
   :where(html[data-style='soft'])
